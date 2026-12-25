@@ -15,6 +15,7 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { min-width: 320px; min-height: 100%; margin: 0; }
 body { display: flex; height: 100vh; height: 100dvh; flex-direction: column; overflow: hidden; background: var(--page); }
 main { width: min(100%, 720px); flex: 1 1 auto; min-height: 0; margin: 0 auto; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
@@ -87,12 +88,18 @@ textarea { min-height: 108px; resize: vertical; }
 .rating-row { width: 100%; }
 .rating-button strong { white-space: nowrap; }
 .retry-button { white-space: nowrap; font-size: 12px; }
-.talk-listen-row, .talk-bottom-row { display: flex; flex-wrap: wrap; gap: 8px; }
-.talk-listen-row > button, .talk-bottom-row > button { width: 50%; text-align: left; }
+.talk-listen-row { display: flex; align-items: center; justify-content: flex-start; gap: 8px; }
+.talk-listen-row > button { width: auto; text-align: left; }
+.talk-bottom-row { display: flex; flex-direction: column; gap: 8px; }
 .talk-bottom-row > .speech-panel { display: contents; }
 .talk-bottom-row .status, .talk-bottom-row .muted { width: 100%; }
-.talk-bottom-row .speech-speak-row, .talk-bottom-row > button { width: calc(50% - 4px); flex: 0 0 calc(50% - 4px); }
-.talk-bottom-row .speech-speak-row > button { min-height: 48px; }
+.talk-controls-row { display: flex; gap: 8px; }
+.talk-controls-row > .speech-speak-row, .talk-controls-row > button { width: calc(50% - 4px); min-width: 0; flex: 1 1 0; }
+.talk-controls-row .speech-speak-row > button { min-height: 48px; padding-right: 8px; padding-left: 8px; }
+.talk-bottom-row .speech-after-row { justify-content: center; }
+.talk-bottom-row .speech-after-row > button { width: auto; }
+.talk-bottom-row .muted { display: none; }
+.error-button { border-color: var(--error); color: var(--error); }
 .session-header + .screen-scroll { min-height: 0; }
 #notice { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px; color: var(--ink); background: var(--marker); }
 #notice[hidden] { display: none; }

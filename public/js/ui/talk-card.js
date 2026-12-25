@@ -39,9 +39,13 @@ export function createTalkCard({ card, onSpeak, onCheck, speechPanel, bottomZone
   }, 'secondary');
   const controls = node('div');
   controls.className = 'talk-bottom-row';
+  const actions = node('div');
+  actions.className = 'talk-controls-row';
   speechPanel.element.querySelector('.speech-sample-row').hidden = true;
-  speechPanel.element.querySelector('.speech-after-row').hidden = true;
-  controls.append(speechPanel.element, confirm);
+  actions.append(speechPanel.element.querySelector('.speech-speak-row'), confirm);
+  controls.append(speechPanel.element.querySelector('.status'), actions,
+    speechPanel.element.querySelector('.speech-after-row'));
+  speechPanel.element.querySelector('.muted').hidden = true;
   bottom.append(controls);
   return { element, bottom, input, setTranscript(text) { input.value = text; }, dispose() { speechPanel.dispose(); } };
 }

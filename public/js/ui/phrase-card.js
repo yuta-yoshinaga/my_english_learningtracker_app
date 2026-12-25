@@ -56,7 +56,7 @@ export function createPhraseCard({ card, reviewed, onTranscript, onRate, onSkipR
     transcriptField.hidden = false;
     transcriptField.focus();
     if (!actions.querySelector('.typed-confirm')) {
-      const confirm = button('確認する', () => cardApi.confirmTyped(), 'text-button');
+      const confirm = button('確認する', () => cardApi.confirmTyped(), 'secondary');
       confirm.classList.add('typed-confirm');
       actions.append(confirm);
     }
@@ -64,10 +64,15 @@ export function createPhraseCard({ card, reviewed, onTranscript, onRate, onSkipR
   actions.prepend(speechPanel.element);
   speechPanel.element.querySelector('.speech-after-row').append(keyboard);
   let attempt = null;
-  const attemptRatings = () => {
-    actions.querySelector('.speech-after-row')?.replaceChildren();
-    return onRate();
+  const confirmButton = () => {
+    let confirm = actions.querySelector('.typed-confirm');
+    if (!confirm) {
+      confirm = button('確認する', () => cardApi.confirmTyped(), 'secondary');
+      confirm.classList.add('typed-confirm');
+    }
+    return confirm;
   };
+  const showAttemptControls = () => actions.append(confirmButton(), onRate());
   cardApi = {
     element,
     bottom,
@@ -76,15 +81,19 @@ export function createPhraseCard({ card, reviewed, onTranscript, onRate, onSkipR
       transcriptField.value = transcript;
       answer.replaceChildren(resultSentence(card.en, transcript, pattern));
       const misses = markMissed(card.en, transcript).filter(part => part.missed).map(part => part.text);
-      answer.append(node('p', `抜けた語: ${misses.join('、') || 'なし'}`,
-        { class: 'muted' }), node('p', `聞こえた英文: ${transcript}`, { class: 'muted' }));
-      actions.replaceChildren(speechPanel.element, attemptRatings());
+      answer.append(node('p', `抜けた語: ${misses.join('、') || 'なし'}`, { class: 'muted' }),
+        node('p', `${recognized ? '聞こえた英文' : '入力した英文'}: ${transcript}`, { class: 'muted' }));
+      actions.replaceChildren(speechPanel.element);
+      showAttemptControls();
       if (recognized) onTranscript?.(transcript);
     },
     transcript: () => transcriptField.value,
     attempt: () => attempt,
-    showRatings() { actions.replaceChildren(speechPanel.element, attemptRatings()); },
-    showRatingsOnce() { if (!actions.querySelector('.rating-row')) actions.replaceChildren(speechPanel.element, attemptRatings()); },
+    showRatings() { actions.replaceChildren(speechPanel.element); showAttemptControls(); },
+    showRatingsOnce() { if (!actions.querySelector('.rating-row')) {
+      actions.replaceChildren(speechPanel.element);
+      showAttemptControls();
+    } },
     confirmTyped() { this.setTranscript(transcriptField.value, false); },
     dispose() { speechPanel.dispose(); }
   };

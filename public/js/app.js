@@ -23,9 +23,14 @@ let activeSpeechPanel = null;
 let spoken = false;
 let sessionResults = { again: 0, good: 0, easy: 0 };
 let renderedHash = '';
+let storageWarningVisible = false;
 const playback = createSpeechPlayback({ speaker, stopCapture: () => activeSpeechPanel?.cancelCapture() });
 
 function showNotice(message) {
+  const storageMessage = message.startsWith('保存領域') || message.startsWith('保存データ');
+  const importStorageMessage = message.includes('この端末には保存できませんでした');
+  if (storageWarningVisible && !storageMessage && !importStorageMessage) return;
+  if (storageMessage) storageWarningVisible = true;
   notice.querySelector('span').textContent = message;
   notice.hidden = false;
 }
@@ -48,7 +53,7 @@ function show(screen) {
 function rate(rating) {
   if (!flow || !activeCard || !flow.rate(rating, activeCard.id)) return;
   sessionResults = flow.results();
-  store.save(review(store.get(), activeCard.id, rating, { now: new Date(), spoken }));
+  store.update(latest => review(latest, activeCard.id, rating, { now: new Date(), spoken }));
   spoken = false;
   if (flow.finished()) return go('/result');
   activeCard = findCard(flow.current());
@@ -89,7 +94,22 @@ function render() {
   screens.home();
 }
 window.addEventListener('hashchange', render);
-notice.querySelector('button').addEventListener('click', () => { notice.hidden = true; });
+function refreshVisibleScreen() {
+  store.refresh();
+  const path = location.hash.slice(1) || '/';
+  if (path === '/') screens.home();
+  else if (path === '/settings') screens.settings(true);
+  else if (path === '/result' && flow?.finished()) screens.result();
+}
+window.addEventListener('storage', refreshVisibleScreen);
+window.addEventListener('pageshow', refreshVisibleScreen);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') refreshVisibleScreen();
+});
+notice.querySelector('button').addEventListener('click', () => {
+  notice.hidden = true;
+  storageWarningVisible = false;
+});
 try {
   if (navigator.storage?.persist) void navigator.storage.persist().catch(() => {});
 } catch {}

@@ -1,6 +1,6 @@
 import { button, node, screen } from './dom.js';
 import { nextIntervalCaption } from '../core/view-model.js';
-import { gradeComposition } from '../core/grade.js';
+import { acceptedPatterns, gradeComposition } from '../core/grade.js';
 import { UNITS } from '../content/index.js';
 import { createPhraseCard } from './phrase-card.js';
 import { createTalkCard } from './talk-card.js';
@@ -54,7 +54,8 @@ export function createSessionCard({ card, state, position, speaker,
     cardView = createTalkCard({ card, speechPanel, bottomZone: wrapper.bottom,
       onSpeak: text => playback.speak(text, { rate: state.settings.rate }),
       onCheck: (answer, bottom) => {
-        const result = gradeComposition(answer, card);
+        const unit = UNITS.find(candidate => candidate.cards.some(item => item.id === card.id));
+        const result = gradeComposition(answer, { patterns: acceptedPatterns(card, unit), models: card.models });
         const feedback = cardView.element.querySelector('.talk-feedback');
         if (answer.trim() === '') {
           feedback.replaceChildren(node('p', 'まず一文、話すか入力してみましょう。', { 'aria-live': 'polite' }));
@@ -62,10 +63,9 @@ export function createSessionCard({ card, state, position, speaker,
         }
         const message = result.patternUsed
           ? '型が使えています。言い回しがお手本と違っても大丈夫です。'
-          : '下の型を使って、もう一度言ってみましょう。';
+          : '今回の型は見つかりませんでした。下の型を使って言い直してもOK、このまま進んでもOKです。';
         feedback.replaceChildren(node('p', message, { 'aria-live': 'polite' }));
         if (!result.patternUsed) {
-          const unit = UNITS.find(candidate => candidate.cards.some(item => item.id === card.id));
           for (const frame of unit?.frames ?? []) feedback.append(renderFrame(frame.en));
         }
         feedback.append(node('h2', 'お手本の答え'));

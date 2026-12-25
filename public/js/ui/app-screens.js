@@ -35,18 +35,36 @@ export function createAppScreens({ store, show, showNotice, go, start, results, 
     const state = store.get();
     const today = localDay(new Date());
     const totals = summary(state, ALL_CARDS.map(card => card.id), today);
-    show(createResult({ count: Object.values(results()).reduce((sum, value) => sum + value, 0),
+    const tomorrowDate = new Date();
+    tomorrowDate.setDate(tomorrowDate.getDate() + 1);
+    const tomorrow = localDay(tomorrowDate);
+    show(createResult({ count: results().uniqueCards ?? Object.values(results()).reduce((sum, value) => sum + value, 0),
       good: results().good + results().easy, again: results().again, streak: totals.streak,
-      dueTomorrow: ALL_CARDS.filter(card => state.cards[card.id]?.dueDay === localDay(new Date(Date.now() + 86400000))).length,
+      dueTomorrow: ALL_CARDS.filter(card => {
+        const dueDay = state.cards[card.id]?.dueDay;
+        return dueDay && dueDay <= tomorrow;
+      }).length,
       onAgain: startDaily, onHome: () => go('/')
     }));
   };
-  const exportData = () => {
-    const blobUrl = URL.createObjectURL(new Blob([store.export()], { type: 'application/json' }));
+  const exportData = async () => {
+    const data = store.export();
+    const file = new File([data], 'english-practice-backup.json', { type: 'application/json' });
+    if (navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: '英語練習のバックアップ' });
+        store.markExported(Date.now());
+        showNotice('バックアップを書き出しました。');
+      } catch (error) {
+        if (error?.name !== 'AbortError') showNotice('バックアップを書き出せませんでした。');
+      }
+      return;
+    }
+    const blobUrl = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
     const link = node('a', undefined, { href: blobUrl, download: 'english-practice-backup.json' });
     link.click();
-    store.markExported(Date.now());
     setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+    if (confirm('バックアップファイルを保存しましたか？')) store.markExported(Date.now());
   };
   const copyData = async fallback => {
     try {
@@ -61,18 +79,22 @@ export function createAppScreens({ store, show, showNotice, go, start, results, 
     }
   };
   const importData = json => {
-    const imported = json === null ? { ok: false } : store.replace(json);
-    showNotice(imported.ok ? 'バックアップを読み込みました。' : '読み込めませんでした。JSONを確認してください。');
-    if (imported.ok) refreshSettings(true);
+    const imported = json === null ? { ok: false, saved: false } : store.replace(json);
+    if (!imported.ok) showNotice('読み込めませんでした。JSONを確認してください。');
+    else if (!imported.saved) showNotice('読み込みましたが、この端末には保存できませんでした。');
+    else {
+      if (imported.saved) showNotice('バックアップを読み込みました。');
+      refreshSettings(true);
+    }
   };
   const settings = force => {
     if (!force) return;
     const state = store.get();
     show(createSettings({ state,
-      onSave: value => store.save(updateSettings(store.get(), value)),
+      onSave: value => store.update(latest => updateSettings(latest, value)),
       onExport: exportData, onCopy: copyData, onImport: importData,
       onReset: () => {
-        if (confirm('進捗をリセットしますか？')) store.save(createState());
+        if (confirm('進捗をリセットしますか？')) store.update(() => createState());
         refreshSettings(true);
       },
       onHome: () => go('/')
