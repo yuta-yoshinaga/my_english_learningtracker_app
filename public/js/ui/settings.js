@@ -1,7 +1,7 @@
 import { button, node, screen } from './dom.js';
 import { parseGoal } from '../core/view-model.js';
 
-export function createSettings({ state, onSave, onExport, onCopy, onImport, onReset, onHome }) {
+export function createSettings({ state, onSave, onExport, onCopy, onCopyDiagnostics = () => {}, onImport, onReset, onHome }) {
   const view = screen('設定', 'settings-screen');
   const rateLabel = node('label', '音声の速さ');
   const rate = node('input', undefined, { type: 'range', min: '0.5', max: '1.5', step: '0.1', value: state.settings.rate });
@@ -41,8 +41,10 @@ export function createSettings({ state, onSave, onExport, onCopy, onImport, onRe
   dataActions.className = 'settings-actions';
   dataActions.append(button('データを書き出す', onExport),
     button('データをコピー', () => onCopy(copyFallback)),
+    button('音声の診断情報をコピー', () => onCopyDiagnostics(copyFallback)),
     button('進捗をリセット', onReset, 'error-button'));
-  view.scroll.append(rateLabel, goalLabel, dataHeading, retention, fileLabel,
+  const diagnosticsNote = node('p', '診断情報には話した言葉は含まれません。', { class: 'muted' });
+  view.scroll.append(rateLabel, goalLabel, dataHeading, retention, diagnosticsNote, fileLabel,
     pasteLabel, importPaste, copyFallback, dataActions);
   view.bottom.append(button('ホームへ', onHome));
   return { element: view.element, dispose() {} };

@@ -20,12 +20,15 @@ test('talk controls have a primary and secondary action with a skip action below
 test('talk speech notice is visible and typing advice does not suggest recording', async () => {
   const css = await read('../public/css/app.css');
   const panel = await read('../public/js/ui/speech-panel.js');
+  const controller = await read('../public/js/ui/speech-controller.js');
   const session = await read('../public/js/ui/session.js');
   assert.match(css, /\.talk-bottom-row \.muted:empty\s*\{\s*display:\s*none;/);
   assert.doesNotMatch(css, /\.talk-bottom-row \.muted\s*\{\s*display:\s*none;/);
   assert.match(panel, /recommendTypingOnly/);
   assert.match(panel, /音声が聞こえませんでした。入力してみてください。/);
-  assert.match(panel, /mode === 'starting'[\s\S]*audio\?\.remove\(\)/);
+  assert.match(controller, /準備中…/);
+  assert.match(panel, /audio\.play\(\)/);
+  assert.match(panel, /playsinline/);
   assert.match(session, /recommendTypingOnly: card\.kind === 'talk'/);
 });
 

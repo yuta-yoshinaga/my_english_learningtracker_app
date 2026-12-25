@@ -23,7 +23,7 @@ test('recognizer watchdog counts any event as activity', async () => {
   const handle = createRecognizer({ Recognition, ...time }).listen();
   instance.onstart();
   time.run(6000);
-  assert.equal(time.count(), 1);
+  assert.equal(time.count(), 2);
   instance.onerror({ error: 'network' });
   assert.deepEqual(await handle.result, { ok: false, reason: 'network' });
   assert.equal(instance.onresult, null);
@@ -52,7 +52,9 @@ test('recognizer permission watchdog fires after 45 seconds when no event arrive
   class Recognition { constructor() { instance = this; } start() {} abort() {} }
   const handle = createRecognizer({ Recognition, ...time }).listen();
   time.run(45000);
-  assert.deepEqual(await handle.result, { ok: false, reason: 'timeout' });
+  time.run(300);
+  time.run(45000);
+  assert.deepEqual(await handle.result, { ok: false, reason: 'no-start' });
   assert.equal(instance.onend, null);
   assert.equal(time.count(), 0);
 });
@@ -119,16 +121,55 @@ test('recognizer gives permission prompts 45 seconds and aborts watchdog paths',
   time.run(6000);
   assert.equal(aborts, 0);
   time.run(45000);
-  assert.deepEqual(await handle.result, { ok: false, reason: 'timeout' });
-  assert.equal(aborts, 1);
+  time.run(300);
+  time.run(45000);
+  assert.deepEqual(await handle.result, { ok: false, reason: 'no-start' });
+  assert.equal(aborts, 2);
 });
 
 test('speaker uses only a default en-US voice', () => {
   const voices = [{ lang: 'en-US', default: false }, { lang: 'en-US', default: true }];
   let utterance;
   class Utterance { constructor() { utterance = this; } }
-  createSpeaker({ synthesis: { getVoices: () => voices, speak() {}, cancel() {} }, Utterance }).speak('hello');
+  createSpeaker({ synthesis: { getVoices: () => voices, speak() {}, cancel() {} }, Utterance, ...clock() }).speak('hello');
   assert.equal(utterance.voice, voices[1]);
+});
+
+test('speaker cancels synthesis only while it is speaking or pending', () => {
+  let cancels = 0;
+  const synthesis = { speaking: false, pending: false, cancel() { cancels++; }, speak() {} };
+  class Utterance {}
+  const speaker = createSpeaker({ synthesis, Utterance });
+  speaker.cancel();
+  assert.equal(cancels, 0);
+  synthesis.pending = true;
+  assert.equal(speaker.isActive(), true);
+  speaker.cancel();
+  assert.equal(cancels, 1);
+});
+
+test('recognizer retries a short early end once with a fresh instance', async () => {
+  const time = clock();
+  const instances = [];
+  class Recognition { constructor() { instances.push(this); } start() { this.starts = (this.starts || 0) + 1; } abort() {} }
+  const handle = createRecognizer({ Recognition, ...time }).listen();
+  instances[0].onstart();
+  instances[0].onend();
+  time.run(300);
+  assert.equal(instances.length, 2);
+  instances[1].onstart();
+  instances[1].onresult({ results: [Object.assign([{ transcript: 'kept' }], { isFinal: true })] });
+  assert.deepEqual(await handle.result, { ok: true, transcript: 'kept' });
+});
+
+test('recognizer reports no-result after ten seconds without any result', async () => {
+  const time = clock();
+  let instance;
+  class Recognition { constructor() { instance = this; } start() {} abort() {} }
+  const handle = createRecognizer({ Recognition, ...time, getStoredSuccess: () => true }).listen();
+  instance.onstart();
+  time.run(10000);
+  assert.deepEqual(await handle.result, { ok: false, reason: 'no-result' });
 });
 
 test('recognizer empty stop and empty final are no-speech; denied errors override transcript', async () => {

@@ -69,6 +69,32 @@ test('late recognition results from an older token are ignored', async () => {
   assert.deepEqual(app.transcripts, []);
 });
 
+test('active playback delays recognition by 300ms and stop cancels the wait', () => {
+  const jobs = new Map();
+  let next = 0;
+  const pending = [];
+  const recognizer = { listen() { pending.push(true); return { result: new Promise(() => {}), abort() {}, stop() {} }; } };
+  const speaker = { cancel() {}, speak() {}, isActive: () => true };
+  const controller = createSpeechController({ recognizer, recorder: { stop() {}, start: async () => ({ ok: true }) }, speaker,
+    setTimeout(fn, ms) { const id = ++next; jobs.set(id, { fn, ms }); return id; },
+    clearTimeout(id) { jobs.delete(id); } });
+  controller.listen();
+  assert.equal(pending.length, 0);
+  assert.equal([...jobs.values()][0].ms, 300);
+  controller.listen();
+  assert.equal(jobs.size, 0);
+  assert.equal(pending.length, 0);
+});
+
+test('recognition starts synchronously when no playback or older instance is active', () => {
+  let called = false;
+  const recognizer = { listen() { called = true; return { result: new Promise(() => {}), abort() {}, stop() {} }; } };
+  const controller = createSpeechController({ recognizer, recorder: { stop() {}, start: async () => ({ ok: true }) },
+    speaker: { cancel() {}, speak() {}, isActive: () => false } });
+  controller.listen();
+  assert.equal(called, true);
+});
+
 test('double taps do not create multiple active listening attempts', () => {
   const app = setup();
   app.controller.listen();

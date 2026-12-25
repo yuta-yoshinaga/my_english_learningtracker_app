@@ -53,3 +53,30 @@ for (const oldFirst of [true, false]) {
     assert.equal(newStream.track.stopped, true);
   });
 }
+
+test('recorder prefers mp4 and uses the chunk MIME type for the Blob', async () => {
+  let recording;
+  let blobType = '';
+  const created = [];
+  class FakeMediaRecorder {
+    static isTypeSupported(type) { return type === 'audio/mp4' || type === 'audio/webm'; }
+    constructor(stream, options) { this.stream = stream; this.options = options; this.mimeType = options?.mimeType || 'audio/webm'; this.state = 'inactive'; recording = this; }
+    start() { this.state = 'recording'; }
+    stop() { this.state = 'inactive'; }
+  }
+  class TrackingBlob extends Blob { constructor(parts, options) { super(parts, options); blobType = options.type; } }
+  const recorder = createRecorder({
+    mediaDevices: { getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }) },
+    MediaRecorder: FakeMediaRecorder,
+    URL: { createObjectURL: blob => { created.push(blob); return 'blob:chunk-type'; }, revokeObjectURL() {} },
+    Blob: TrackingBlob
+  });
+  await recorder.start();
+  assert.deepEqual(recording.options, { mimeType: 'audio/mp4' });
+  const stopped = recorder.stop();
+  recording.ondataavailable({ data: new Blob(['data'], { type: 'audio/webm' }) });
+  recording.onstop();
+  assert.equal(await stopped, 'blob:chunk-type');
+  assert.equal(blobType, 'audio/webm');
+  assert.equal(created.length, 1);
+});

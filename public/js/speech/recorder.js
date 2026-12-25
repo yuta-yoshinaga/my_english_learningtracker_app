@@ -1,3 +1,5 @@
+import { recordSpeechEvent } from './diagnostics.js';
+
 /** Create a microphone recorder adapter that resolves stop after media flush. */
 export function createRecorder({ mediaDevices, MediaRecorder, URL, Blob }) {
   let recorder = null;
@@ -59,7 +61,7 @@ export function createRecorder({ mediaDevices, MediaRecorder, URL, Blob }) {
     try {
       const recordingStream = acquired;
       const recordingChunks = [];
-      const mimeType = ['audio/mp4', 'audio/webm'].find(type => MediaRecorder.isTypeSupported?.(type));
+      const mimeType = ['audio/mp4'].find(type => MediaRecorder.isTypeSupported?.(type));
       const recording = mimeType ? new MediaRecorder(recordingStream, { mimeType }) : new MediaRecorder(recordingStream);
       recorder = recording;
       stream = recordingStream;
@@ -74,7 +76,9 @@ export function createRecorder({ mediaDevices, MediaRecorder, URL, Blob }) {
         if (recorder === recording) stream = null;
         let recordingUrl = null;
         if (recordingChunks.length && !disposed) {
-          recordingUrl = URL.createObjectURL(new Blob(recordingChunks, { type: recording.mimeType }));
+          const actualType = recordingChunks.find(chunk => chunk.type)?.type || recording.mimeType || '';
+          recordingUrl = URL.createObjectURL(new Blob(recordingChunks, { type: actualType }));
+          recordSpeechEvent('recorder stop', { chunks: recordingChunks.length, bytes: recordingChunks.reduce((sum, chunk) => sum + chunk.size, 0), mimeType: actualType });
           if (recorder === recording) objectUrl = recordingUrl;
         }
         if (recorder !== recording) return;
@@ -85,6 +89,7 @@ export function createRecorder({ mediaDevices, MediaRecorder, URL, Blob }) {
         }
       };
       recording.start();
+      recordSpeechEvent('recorder start', { mimeType: recording.mimeType || '' });
       pending = false;
       return { ok: true };
     } catch {

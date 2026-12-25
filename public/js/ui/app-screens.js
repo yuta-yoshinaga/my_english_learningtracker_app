@@ -7,6 +7,7 @@ import { createUnit } from './unit.js';
 import { createSettings } from './settings.js';
 import { createResult } from './result.js';
 import { node } from './dom.js';
+import { getSpeechDiagnostics } from '../speech/diagnostics.js';
 
 export function createAppScreens({ store, show, showNotice, go, start, results, playback, refreshSettings }) {
   const startDaily = () => {
@@ -87,12 +88,17 @@ export function createAppScreens({ store, show, showNotice, go, start, results, 
       refreshSettings(true);
     }
   };
+  const copyDiagnostics = async fallback => {
+    const data = JSON.stringify(getSpeechDiagnostics(navigator.userAgent), null, 2);
+    try { await navigator.clipboard.writeText(data); showNotice('音声の診断情報をコピーしました。'); }
+    catch { fallback.hidden = false; fallback.value = data; fallback.focus(); fallback.select(); }
+  };
   const settings = force => {
     if (!force) return;
     const state = store.get();
     show(createSettings({ state,
       onSave: value => store.update(latest => updateSettings(latest, value)),
-      onExport: exportData, onCopy: copyData, onImport: importData,
+      onExport: exportData, onCopy: copyData, onCopyDiagnostics: copyDiagnostics, onImport: importData,
       onReset: () => {
         if (confirm('進捗をリセットしますか？')) store.update(() => createState());
         refreshSettings(true);

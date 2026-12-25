@@ -48,6 +48,10 @@ progress { width: 100%; height: 8px; accent-color: var(--cobalt); }
 mark { padding: 0 0.05em; color: var(--ink); background: var(--marker); }
 .slot { display: inline-block; min-width: 1.6em; margin: 0 0.08em; border-bottom: 2px solid currentColor; vertical-align: baseline; }
 .bottom-zone { display: flex; flex: 0 0 auto; flex-direction: column; gap: 8px; margin-top: auto; padding: 12px 0 calc(4px + env(safe-area-inset-bottom)); background: var(--page); }
+.phrase-screen .bottom-zone { gap: 4px; padding-top: 4px; }
+.phrase-screen .bottom-zone .primary { min-height: 48px; max-height: 52px; }
+.session-shell > .screen-scroll { min-height: 130px; }
+.speech-panel > .secondary:first-of-type { width: 100%; }
 .bottom-zone button { width: 100%; }
 .primary { min-height: 64px; border-color: var(--cobalt); color: #fff; background: var(--cobalt); font-size: 18px; }
 .secondary { color: var(--cobalt); }

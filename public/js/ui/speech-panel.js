@@ -1,6 +1,7 @@
 import { button, node } from './dom.js';
 import { speechMessage } from './messages.js';
 import { createSpeechController } from './speech-controller.js';
+import { recordSpeechEvent } from '../speech/diagnostics.js';
 
 const SERVICE_NOTICE = '音声認識にはAppleまたはGoogleのブラウザー音声サービスを使います。このアプリ自体は音声を保存・送信しません。';
 let serviceNoticeShown = false;
@@ -24,27 +25,29 @@ export function createSpeechPanel({ speaker, playback = speaker, recognizer, rec
   let audio = null;
   let primary;
   let recordButton;
+  let ownButton;
+  let recordedUrl = null;
+  let audioPlaying = false;
 
   const controller = createSpeechController({ recognizer, recorder, speaker,
     onMode(mode, message = '') {
       if (!alive) return;
-      if (mode === 'starting') {
-        audio?.remove();
-        audio = null;
-      }
       primary.textContent = mode === 'listening' ? '止める' : '話す';
       primary.classList.toggle('is-active', mode === 'listening');
       primary.disabled = mode === 'starting' || mode === 'recording';
       if (recordButton) {
-        recordButton.textContent = mode === 'starting' || mode === 'recording' ? '録音を止める' : '録音する';
+        recordButton.textContent = mode === 'starting' || mode === 'recording' ? '録音を止める' : recordedUrl ? '録音し直す' : '録音する';
         recordButton.classList.toggle('is-active', mode === 'starting' || mode === 'recording');
       }
       const isReasonCode = /^[a-z-]+$/.test(message);
-      status.textContent = isReasonCode
-        ? (recommendTypingOnly && (message === 'no-speech' || message === 'timeout')
+      if (isReasonCode) {
+        const text = message === 'no-start' ? speechMessage('no-start') : message === 'no-result' ? speechMessage('no-result')
+          : (recommendTypingOnly && (message === 'no-speech' || message === 'timeout')
           ? (message === 'no-speech' ? '音声が聞こえませんでした。入力してみてください。' : '時間切れです。入力してみてください。')
-          : speechMessage(message))
-        : message;
+          : speechMessage(message));
+        status.replaceChildren(document.createTextNode(text));
+        if (message !== 'aborted') status.append(node('small', `（コード: ${message}）`));
+      } else status.textContent = message;
     },
     onTranscript: result => {
       if (!alive) return;
@@ -54,15 +57,35 @@ export function createSpeechPanel({ speaker, playback = speaker, recognizer, rec
     onRecorded: url => {
       if (!alive) return;
       onRecorded?.();
-      audio?.remove();
+      recordedUrl = url;
       audio = node('audio');
-      audio.controls = true;
+      audio.setAttribute('playsinline', '');
+      audio.preload = 'auto';
       audio.src = url;
-      element.append(audio);
-    }
+      ownButton.hidden = false;
+      recordButton.textContent = '録音し直す';
+      status.textContent = '録音しました。「自分の声を聞く」で確認できます。';
+    },
+    playbackActive: () => Boolean(audio && !audio.paused),
+    onStopPlayback: () => { if (audio && !audio.paused) { audio.pause(); audio.currentTime = 0; audioPlaying = false; recordSpeechEvent('playback ended', { source: 'recording', reason: 'stopped' }); if (ownButton) ownButton.textContent = '自分の声を聞く'; } }
   });
 
   const play = phrase => controller.play(phrase, { rate });
+  ownButton = button('自分の声を聞く', () => {
+    if (!audio || !recordedUrl) return;
+    if (audioPlaying) { audio.pause(); audio.currentTime = 0; audioPlaying = false; ownButton.textContent = '自分の声を聞く'; return; }
+    controller.cancelCapture();
+    audioPlaying = true;
+    recordSpeechEvent('playback play', { source: 'recording' });
+    ownButton.textContent = '再生を止める';
+    const reset = () => { if (audioPlaying) recordSpeechEvent('playback ended', { source: 'recording' }); audioPlaying = false; ownButton.textContent = '自分の声を聞く'; };
+    audio.onended = reset;
+    const playbackFailed = () => { recordSpeechEvent('playback error', { source: 'recording' }); reset(); status.textContent = '再生できませんでした。もう一度録音してください。'; };
+    audio.onerror = playbackFailed;
+    try { Promise.resolve(audio.play()).catch(playbackFailed); }
+    catch { playbackFailed(); }
+  }, 'secondary');
+  ownButton.hidden = true;
   if (!speaker.supported) explain.textContent = 'このブラウザーは読み上げに対応していません。';
   if (speaker.supported && showSample) sampleRow.append(button('お手本を聞く', () => play(text), 'secondary'));
   if (recorder.supported) {
@@ -87,7 +110,9 @@ export function createSpeechPanel({ speaker, playback = speaker, recognizer, rec
   }
   speakRow.append(primary);
   afterRow.append(button('話さずに評価する', () => element.dispatchEvent(new CustomEvent('skip-rating')), 'text-button'));
-  element.append(status, explain, sampleRow, speakRow, afterRow);
+  element.append(status, explain);
+  if (showSample) element.append(ownButton);
+  element.append(sampleRow, speakRow, afterRow);
   return {
     element,
     cancel: () => controller.leave(),

@@ -1,3 +1,5 @@
+import { recordSpeechEvent } from './diagnostics.js';
+
 /** Create a speech synthesis adapter with one voice listener per instance. */
 export function createSpeaker({ synthesis, Utterance, setTimeout: later = globalThis.setTimeout, clearTimeout: clear = globalThis.clearTimeout }) {
   let current = null;
@@ -16,7 +18,9 @@ export function createSpeaker({ synthesis, Utterance, setTimeout: later = global
   const cancel = () => {
     clearWatchdog();
     current = null;
-    try { synthesis?.cancel?.(); } catch {}
+    if (synthesis?.speaking || synthesis?.pending) {
+      try { synthesis.cancel(); } catch {}
+    }
   };
   const speak = (text, { rate = 0.9, onEnd = () => {} } = {}) => {
     cancel();
@@ -32,6 +36,7 @@ export function createSpeaker({ synthesis, Utterance, setTimeout: later = global
     utterance.lang = 'en-US';
     utterance.rate = rate;
     current = utterance;
+    recordSpeechEvent('playback play', { source: 'sample' });
     chooseVoice(utterance);
     const finish = () => {
       if (current !== utterance) {
@@ -39,6 +44,7 @@ export function createSpeaker({ synthesis, Utterance, setTimeout: later = global
       }
       clearWatchdog();
       current = null;
+      recordSpeechEvent('playback ended', {});
       onEnd();
     };
     utterance.onend = finish;
@@ -53,7 +59,8 @@ export function createSpeaker({ synthesis, Utterance, setTimeout: later = global
     }
     return true;
   };
-  return { supported: Boolean(synthesis && typeof Utterance === 'function'), speak, cancel };
+  return { supported: Boolean(synthesis && typeof Utterance === 'function'), speak, cancel,
+    isActive: () => Boolean(synthesis?.speaking || synthesis?.pending) };
 }
 
 export function createSpeechPlayback({ speaker, stopCapture = () => {} }) {
