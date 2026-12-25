@@ -43,6 +43,7 @@ export function createSessionCard({ card, state, position, speaker,
   const rateRow = () => wrapper.ratings(state.cards[card.id] ?? null);
   const speechPanel = createSpeechPanel({ speaker, playback, recognizer, recorder, rate: state.settings.rate,
     text: card.kind === 'phrase' ? card.en : card.questionEn, showSample: card.kind === 'phrase',
+    recommendTypingOnly: card.kind === 'talk',
     onTranscript: transcript => { onSpoken(); cardView.setTranscript(transcript); },
     onRecorded: () => { onSpoken(); cardView.showRatingsOnce?.(); }
   });

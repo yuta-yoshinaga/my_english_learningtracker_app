@@ -6,8 +6,9 @@ const EXPORTED_AT = 'english-tracker-last-export-v1';
 const STORAGE_WARNING = '保存領域を利用できません。現在の変更はこの画面を閉じると失われる可能性があります。';
 
 /** Create a persistence adapter with guarded storage access. */
-export function createStore({ getStorage = () => globalThis.localStorage, onWarning = () => {} } = {}) {
+export function createStore({ getStorage = () => globalThis.localStorage, onWarning = () => {}, onRecovery = () => {} } = {}) {
   let memory = createState();
+  let dirty = false;
   const storage = () => {
     try {
       return getStorage();
@@ -43,15 +44,22 @@ export function createStore({ getStorage = () => globalThis.localStorage, onWarn
     memory = clone(state);
     try {
       const target = storage();
-      if (!target) return false;
+      if (!target) {
+        dirty = true;
+        return false;
+      }
       target.setItem(KEY, exportState(memory));
+      dirty = false;
+      try { onRecovery(); } catch {}
       return true;
     } catch {
+      dirty = true;
       onWarning(STORAGE_WARNING);
       return false;
     }
   };
   const refresh = () => {
+    if (dirty) return get();
     try {
       const raw = storage()?.getItem(KEY);
       if (raw !== null && raw !== undefined) {
@@ -64,10 +72,12 @@ export function createStore({ getStorage = () => globalThis.localStorage, onWarn
   const update = fn => {
     let latest = memory;
     try {
-      const raw = storage()?.getItem(KEY);
-      if (raw !== null && raw !== undefined) {
-        const parsed = importState(raw);
-        if (parsed.ok) latest = parsed.state;
+      if (!dirty) {
+        const raw = storage()?.getItem(KEY);
+        if (raw !== null && raw !== undefined) {
+          const parsed = importState(raw);
+          if (parsed.ok) latest = parsed.state;
+        }
       }
     } catch { onWarning(STORAGE_WARNING); }
     const next = fn(clone(latest));

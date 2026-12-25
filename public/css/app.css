@@ -98,7 +98,7 @@ textarea { min-height: 108px; resize: vertical; }
 .talk-controls-row .speech-speak-row > button { min-height: 48px; padding-right: 8px; padding-left: 8px; }
 .talk-bottom-row .speech-after-row { justify-content: center; }
 .talk-bottom-row .speech-after-row > button { width: auto; }
-.talk-bottom-row .muted { display: none; }
+.talk-bottom-row .muted:empty { display: none; }
 .error-button { border-color: var(--error); color: var(--error); }
 .session-header + .screen-scroll { min-height: 0; }
 #notice { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px; color: var(--ink); background: var(--marker); }
