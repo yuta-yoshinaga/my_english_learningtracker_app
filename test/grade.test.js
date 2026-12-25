@@ -7,12 +7,18 @@ test('patterns match contiguous token runs anywhere and expand contractions', ()
   assert.equal(matchesPattern('it helps a lot today', 'it helps *'), true);
   assert.equal(matchesPattern('this is better than before', '* is *er than *'), true);
   assert.equal(matchesPattern('a is better than b', '* is *er than *'), true);
-  assert.equal(matchesPattern('because', 'because *'), false);
+  assert.equal(matchesPattern('because', 'because *'), true);
   assert.equal(matchesPattern('hello world', '*'), true);
   assert.equal(matchesPattern('hello', '*er'), false);
   assert.equal(matchesPattern('teacher interesting', '*er'), true);
   assert.equal(matchesPattern('a xx is better than b', '* is *er than *'), true);
   assert.equal(matchesPattern('x .+ y', '.+'), false);
+});
+
+test('trailing wildcards allow zero words while inner wildcards require one', () => {
+  assert.equal(matchesPattern('I think chat works better.', '* works better *'), true);
+  assert.equal(matchesPattern('a works better', '* works better'), true);
+  assert.equal(matchesPattern('works better', '* works * better'), false);
 });
 
 test('spoken grade thresholds and empty retry', () => {

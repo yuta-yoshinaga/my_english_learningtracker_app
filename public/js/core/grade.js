@@ -15,7 +15,8 @@ export function matchPatternPositions(text, pattern) {
     if (pi === expanded.length) return [];
     const part = expanded[pi];
     if (part === '*') {
-      for (let count = 1; wi + count <= words.length; count++) {
+      const minimum = pi === expanded.length - 1 ? 0 : 1;
+      for (let count = minimum; wi + count <= words.length; count++) {
         const tail = fits(wi + count, pi + 1);
         if (tail !== null) return tail;
       }
@@ -37,6 +38,14 @@ export function matchPatternPositions(text, pattern) {
     if (result !== null) return result;
   }
   return null;
+}
+
+export function acceptedPatterns(card, unit) {
+  const clean = value => String(value).replace(/[‘’]/g, "'").replace(/___|\.\.\./g, '*')
+    .replace(/[^a-zA-Z0-9*' ]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+  const candidates = [...(card.patterns ?? []), ...(unit.frames ?? []).map(frame => frame.en), ...(card.starters ?? [])]
+    .map(clean).filter(Boolean);
+  return [...new Set(candidates)].filter(pattern => pattern.split(/\s+/).filter(word => word !== '*' && word !== '*er').length >= 2);
 }
 
 /** @param {string} target @param {string} heard @returns {{score:number,

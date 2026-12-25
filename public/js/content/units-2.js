@@ -248,7 +248,7 @@ export const UNITS_TWO = [
     { en: 'There\'s this thing that ___.', ja: '___するあれがあるんだよね。' },
     { en: 'You use it to ___.', ja: '___するのに使うやつ。' }
   ], [
-    phrase('rescue-p1', '画面のついた大きい箱みたいなやつ。', 'There\'s this thing on my desk.', ['there\'s *']),
+    phrase('rescue-p1', '机の上にあれがあるんだよね。', 'There\'s this thing on my desk.', ['there\'s *']),
     phrase('rescue-p2', '画面のついた大きい箱みたいなやつ。', 'It’s like a big box with a screen.', ['it\'s like *']),
     phrase('rescue-p3', '紙をまっすぐ切るのに使うやつ。', 'You use it to cut paper in a straight line.', ['you use it to *']),
     phrase('rescue-p4', '机の一番上の引き出しに入ってる。', 'It\'s in the top desk drawer.', ['it\'s in *']),

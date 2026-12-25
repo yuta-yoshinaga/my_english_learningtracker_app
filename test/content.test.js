@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { UNITS, ALL_CARDS, findCard } from '../public/js/content/index.js';
 import { validateUnits } from '../public/js/content/validate.js';
-import { matchesPattern } from '../public/js/core/grade.js';
+import { matchesPattern, gradeComposition, acceptedPatterns } from '../public/js/core/grade.js';
 
 test('course units have the required order, counts, stable ids, and matching content', () => {
   assert.deepEqual(validateUnits(UNITS), []);
@@ -45,4 +45,26 @@ test('validator catches duplicate ids, unmatched models, and missing fields', ()
   const missing = structuredClone(UNITS.slice(0, 1));
   delete missing[0].titleJa;
   assert.ok(validateUnits(missing).some(error => error.includes('titleJa: required')));
+});
+
+test('every talk frame and starter filled with plain words is accepted', () => {
+  for (const unit of UNITS) for (const card of unit.cards.filter(item => item.kind === 'talk')) {
+    const patterns = acceptedPatterns(card, unit);
+    for (const frame of unit.frames) {
+      const answer = frame.en.replace(/___|\.\.\./g, 'simple words');
+      assert.equal(gradeComposition(answer, { patterns }).verdict, 'great', `${card.id}: ${frame.en}`);
+    }
+    for (const starter of card.starters) {
+      const answer = starter.replace(/___|\.\.\./g, 'simple words');
+      assert.equal(gradeComposition(answer, { patterns }).verdict, 'great', `${card.id}: ${starter}`);
+    }
+  }
+});
+
+test('validator rejects duplicate Japanese and English phrases', () => {
+  const units = structuredClone(UNITS.slice(0, 1));
+  units[0].cards[1].ja = units[0].cards[0].ja;
+  units[0].cards[1].en = units[0].cards[0].en;
+  assert.ok(validateUnits(units).some(error => error.includes('duplicate Japanese')));
+  assert.ok(validateUnits(units).some(error => error.includes('duplicate English')));
 });

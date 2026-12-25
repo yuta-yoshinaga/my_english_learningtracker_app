@@ -28,8 +28,10 @@ export function review(state, cardId, rating, { now, spoken = false }) {
     'easy'].includes(rating) || !(now instanceof Date) || Number.isNaN(now.getTime()) ||
     typeof spoken !== 'boolean') throw new TypeError('invalid review');
   const today = localDay(now), old = state.cards?.[cardId] ?? { box: 0, dueDay: today, reps: 0, lapses: 0 };
-  const box = rating === 'again' ? 0 : Math.min(5, old.box + (rating === 'easy' ? 2 : 1));
-  const card = { box, dueDay: addDays(today, intervals[box]), reps: old.reps + 1, lapses: old.lapses + (rating === 'again' ? 1 : 0) };
+  const early = Boolean(state.cards?.[cardId] && old.dueDay > today && rating !== 'again');
+  const box = early ? old.box : rating === 'again' ? 0 : Math.min(5, old.box + (rating === 'easy' ? 2 : 1));
+  const dueDay = early ? old.dueDay : addDays(today, intervals[box]);
+  const card = { box, dueDay, reps: old.reps + 1, lapses: old.lapses + (rating === 'again' ? 1 : 0) };
   const day = state.days?.[today] ?? { reviews: 0, speaking: 0 };
   return { ...state, cards: { ...state.cards, [cardId]: card },
     days: { ...state.days, [today]: { reviews: day.reviews + 1, speaking: day.speaking + (spoken ? 1 : 0) } } };

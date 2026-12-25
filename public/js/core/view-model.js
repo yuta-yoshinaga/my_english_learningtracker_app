@@ -3,9 +3,15 @@ import { matchPatternPositions } from './grade.js';
 
 const INTERVALS = [0, 1, 3, 7, 14, 30];
 
-export function nextIntervalCaption(rating, box = 0) {
-  const nextBox = rating === 'again' ? 0 : Math.min(5, Math.max(0, box) + (rating === 'easy' ? 2 : 1));
-  const days = INTERVALS[nextBox];
+export function nextIntervalCaption(rating, cardState = null, today = null) {
+  const box = typeof cardState === 'number' ? cardState : cardState?.box ?? 0;
+  let days;
+  if (rating !== 'again' && cardState && today && cardState.dueDay > today) {
+    days = Math.round((Date.parse(`${cardState.dueDay}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000);
+  } else {
+    const nextBox = rating === 'again' ? 0 : Math.min(5, Math.max(0, box) + (rating === 'easy' ? 2 : 1));
+    days = INTERVALS[nextBox];
+  }
   return days === 0 ? '今日' : days === 1 ? '明日' : `${days}日後`;
 }
 

@@ -38,3 +38,30 @@ test('store saves cloned state and keeps export timestamp separately validated',
   backing.data.set('english-tracker-last-export-v1', 'Infinity');
   assert.equal(store.lastExportedAt(), null);
 });
+
+test('two stores update from shared storage and report persistence failures', () => {
+  const backing = storage();
+  const first = createStore({ getStorage: () => backing, onWarning() {} });
+  const second = createStore({ getStorage: () => backing, onWarning() {} });
+  assert.equal(first.save({ version: 1, cards: {}, days: {}, settings: { rate: 1, dailyGoal: 10 } }), true);
+  assert.equal(second.update(state => ({ ...state, settings: { ...state.settings, rate: 1.2 } })), true);
+  assert.equal(first.update(state => ({ ...state, settings: { ...state.settings, dailyGoal: 20 } })), true);
+  assert.equal(second.refresh().settings.dailyGoal, 20);
+  assert.equal(second.get().settings.rate, 1.2);
+  const broken = createStore({ getStorage: () => ({ getItem() { throw Error(); }, setItem() { throw Error(); } }), onWarning() {} });
+  assert.equal(broken.save(broken.get()), false);
+  assert.equal(broken.replace(JSON.stringify(broken.get())).saved, false);
+});
+
+test('update keeps its in-memory state when the stored value is missing or invalid', () => {
+  const backing = storage();
+  const store = createStore({ getStorage: () => backing, onWarning() {} });
+  const local = { version: 1, cards: {}, days: {}, settings: { rate: 1.1, dailyGoal: 12 } };
+  assert.equal(store.save(local), true);
+  backing.data.delete('english-tracker-state-v1');
+  assert.equal(store.update(state => state), true);
+  assert.equal(store.get().settings.rate, 1.1);
+  backing.data.set('english-tracker-state-v1', '{broken');
+  assert.equal(store.update(state => state), true);
+  assert.equal(store.get().settings.dailyGoal, 12);
+});

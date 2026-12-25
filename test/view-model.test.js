@@ -9,6 +9,10 @@ test('rating captions follow the review box intervals', () => {
   assert.equal(nextIntervalCaption('easy', 1), '7日後');
 });
 
+test('early ratings show the remaining days until the current due day', () => {
+  assert.equal(nextIntervalCaption('good', { box: 2, dueDay: '2026-12-30' }, '2026-12-26'), '4日後');
+});
+
 test('backup reminder requires twenty reviews and seven days since export', () => {
   assert.equal(shouldRemindBackup(19, null, 100), false);
   assert.equal(shouldRemindBackup(20, null, 100), true);

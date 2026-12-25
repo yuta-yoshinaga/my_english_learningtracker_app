@@ -15,7 +15,8 @@ test('session requeues again once and tracks remaining position', () => {
   assert.deepEqual(flow.position(), { index: 3, total: 3 });
   assert.equal(flow.rate('again', 'a'), true);
   assert.equal(flow.finished(), true);
-  assert.deepEqual(flow.results(), { again: 2, good: 1, easy: 0 });
+  assert.deepEqual(flow.results(), { again: 2, good: 1, easy: 0, uniqueCards: 2 });
+  assert.equal(flow.results().uniqueCards, 2);
 });
 
 test('session rejects a stale presentation id', () => {

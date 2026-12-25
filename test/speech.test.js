@@ -46,15 +46,48 @@ test('recognizer returns transcript at limit and on ordinary error', async () =>
   assert.equal(secondTime.count(), 0);
 });
 
-test('recognizer six second watchdog fires when no event arrives', async () => {
+test('recognizer permission watchdog fires after 45 seconds when no event arrives', async () => {
   const time = clock();
   let instance;
   class Recognition { constructor() { instance = this; } start() {} abort() {} }
   const handle = createRecognizer({ Recognition, ...time }).listen();
-  time.run(6000);
+  time.run(45000);
   assert.deepEqual(await handle.result, { ok: false, reason: 'timeout' });
   assert.equal(instance.onend, null);
   assert.equal(time.count(), 0);
+});
+
+test('final recognition returns immediately and aborts if onend never arrives', async () => {
+  const time = clock();
+  let instance;
+  let aborts = 0;
+  class Recognition { constructor() { instance = this; } start() {} stop() {} abort() { aborts++; } }
+  const handle = createRecognizer({ Recognition, ...time }).listen();
+  instance.onresult({ results: [Object.assign([{ transcript: 'hello' }], { isFinal: true })] });
+  assert.deepEqual(await handle.result, { ok: true, transcript: 'hello' });
+  time.run(1000);
+  assert.equal(aborts, 1);
+});
+
+test('recognizer gives permission prompts 45 seconds and aborts watchdog paths', async () => {
+  const time = clock();
+  let instance;
+  let aborts = 0;
+  class Recognition { constructor() { instance = this; } start() {} abort() { aborts++; } }
+  const handle = createRecognizer({ Recognition, ...time }).listen();
+  time.run(6000);
+  assert.equal(aborts, 0);
+  time.run(45000);
+  assert.deepEqual(await handle.result, { ok: false, reason: 'timeout' });
+  assert.equal(aborts, 1);
+});
+
+test('speaker uses only a default en-US voice', () => {
+  const voices = [{ lang: 'en-US', default: false }, { lang: 'en-US', default: true }];
+  let utterance;
+  class Utterance { constructor() { utterance = this; } }
+  createSpeaker({ synthesis: { getVoices: () => voices, speak() {}, cancel() {} }, Utterance }).speak('hello');
+  assert.equal(utterance.voice, voices[1]);
 });
 
 test('recognizer empty stop and empty final are no-speech; denied errors override transcript', async () => {
@@ -87,7 +120,7 @@ test('recognizer start exceptions release handlers and timers', async () => {
   assert.equal(instance.onstart, null);
 });
 
-test('speaker watchdog calls onEnd once, registers voice listener once, and contains unsupported/throwing speak', () => {
+test('speaker watchdog calls onEnd once and contains unsupported/throwing speak', () => {
   const time = clock();
   const utterances = [];
   let voiceAssignments = 0;
@@ -99,7 +132,7 @@ test('speaker watchdog calls onEnd once, registers voice listener once, and cont
   time.run(10000);
   assert.equal(ended, 1);
   speaker.speak('again');
-  assert.equal(voiceAssignments, 1);
+  assert.equal(voiceAssignments, 0);
   utterances[1].onend();
   assert.equal(ended, 1);
   const unsupported = createSpeaker({});
@@ -194,6 +227,38 @@ test('recorder cancels a second pending permission request after a completed rec
   resolveMedia({ getTracks: () => [{ stop() { stopped.push(true); } }] });
   assert.deepEqual(await pending, { ok: false, reason: 'aborted' });
   assert.deepEqual(stopped, [true]);
+});
+
+test('late stop from an older recording cannot stop a newer stream', async () => {
+  const recorders = [];
+  const tracks = [];
+  class MediaRecorder {
+    static isTypeSupported() { return false; }
+    constructor(stream) { this.stream = stream; this.state = 'inactive'; recorders.push(this); }
+    start() { this.state = 'recording'; }
+    stop() { this.state = 'inactive'; }
+  }
+  let streamId = 0;
+  const recorder = createRecorder({
+    mediaDevices: { getUserMedia: async () => {
+      const id = ++streamId;
+      const track = { stopped: false, stop() { this.stopped = true; } };
+      tracks.push(track);
+      return { id, getTracks: () => [track] };
+    } },
+    MediaRecorder,
+    URL: { createObjectURL: () => 'blob:test', revokeObjectURL() {} },
+    Blob
+  });
+  await recorder.start();
+  const firstStop = recorder.stop();
+  const secondStart = recorder.start();
+  recorders[0].onstop();
+  await firstStop;
+  await secondStart;
+  assert.equal(recorders.length, 2);
+  recorders[0].onstop?.();
+  assert.equal(tracks[1].stopped, false);
 });
 
 test('recorder stops tracks when constructor throws', async () => {

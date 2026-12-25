@@ -1,9 +1,12 @@
 /** @type {ReadonlyMap<string, string>} */
 const contractions = new Map(Object.entries({
   "it's": 'it is', "that's": 'that is', "there's": 'there is', "he's": 'he is', "she's": 'she is', "what's": 'what is',
+  "something's": 'something is', "everything's": 'everything is', "nothing's": 'nothing is', "who's": 'who is',
+  "where's": 'where is', "how's": 'how is', "here's": 'here is',
   "i'm": 'i am', "i'll": 'i will', "i'd": 'i would', "i've": 'i have',
  "you're": 'you are', "we're": 'we are', "they're": 'they are',
-    "we'll": 'we will',
+    "we'll": 'we will', "you'll": 'you will', "they'll": 'they will', "he'll": 'he will', "she'll": 'she will', "it'll": 'it will',
+    "you've": 'you have', "we've": 'we have', "they've": 'they have', "haven't": 'have not', "hasn't": 'has not',
   "don't": 'do not', "doesn't": 'does not', "didn't": 'did not',
  "isn't": 'is not', "aren't": 'are not', "wasn't": 'was not',
     "weren't": 'were not',
@@ -15,7 +18,7 @@ const contractions = new Map(Object.entries({
 /** @param {unknown} text @returns {string[]} */
 export function tokenize(text) {
   if (typeof text !== 'string' || !text.trim()) return [];
-  const normalized = text.toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
+  const normalized = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
   const raw = normalized.match(/[a-z0-9]+(?:'[a-z0-9]+)*/g) ?? [];
   return raw.flatMap(word => (word === 'ok' ? 'okay' : contractions.get(word) ?? word).split(' '));
 }
