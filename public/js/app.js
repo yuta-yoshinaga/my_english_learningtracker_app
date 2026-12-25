@@ -1,8 +1,9 @@
 import { ALL_CARDS, UNITS, findCard } from './content/index.js';
 import { localDay, review } from './core/progress.js';
-import { createSessionFlow } from './core/session-flow.js';
+import { createSessionFlow, readSessionSnapshot, writeSessionSnapshot } from './core/session-flow.js';
 import { createStore } from './store.js';
 import { createRecognizer } from './speech/recognizer.js';
+import { exportSpeechEvents, recordSpeechEvent, restoreSpeechEvents } from './speech/diagnostics.js';
 import { createSpeaker, createSpeechPlayback } from './speech/speaker.js';
 import { createRecorder } from './speech/recorder.js';
 import { createSessionCard } from './ui/session.js';
@@ -26,8 +27,7 @@ const store = createStore({ getStorage: () => globalThis.localStorage, onWarning
 const speaker = createSpeaker({ synthesis: globalThis.speechSynthesis,
   Utterance: globalThis.SpeechSynthesisUtterance, setTimeout, clearTimeout });
 const recognizer = createRecognizer({ Recognition: globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition,
-  playCue: () => speaker.cue(),
-  cancelCue: () => speaker.cancelCue(),
+  isBusy: () => recorder.isBusy(),
   setTimeout, clearTimeout });
 const recorder = createRecorder({ mediaDevices: navigator.mediaDevices, MediaRecorder: globalThis.MediaRecorder, URL, Blob });
 const playback = createSpeechPlayback({ speaker, stopCapture: () => activeSpeechPanel?.cancelCapture() });
@@ -74,13 +74,23 @@ function start(ids) {
   if (!activeCard) return go('/');
   go('/session');
 }
+function resetAudio() {
+  recordSpeechEvent('audio reset', {});
+  const saved = writeSessionSnapshot(flow, undefined, exportSpeechEvents());
+  if (!saved) {
+    showNotice('セッションを保存できませんでした。ページを再読み込みすると練習の続きは復元されません。');
+    try { globalThis.alert('セッションを保存できませんでした。再読み込み後はホームに戻ります。'); } catch {}
+  }
+  location.reload();
+}
 const screens = createAppScreens({ store, show, showNotice, go,
   start, results: () => sessionResults, playback, refreshSettings: force => screens.settings(force) });
 function renderCard() {
   if (!flow || !activeCard) return go('/');
   spoken = false;
   const screen = createSessionCard({ card: activeCard, state: store.get(), position: flow.position(), speaker, playback,
-    recognizer, recorder, onClose: () => go('/'), onRate: rate, onSpoken: () => { spoken = true; }
+    recognizer, recorder, onClose: () => go('/'), onRate: rate, onReset: resetAudio,
+    onSpoken: () => { spoken = true; }
   });
   show(screen);
   activeSpeechPanel = screen.speechPanel;
@@ -128,4 +138,16 @@ notice.querySelector('button').addEventListener('click', () => {
 try {
   if (navigator.storage?.persist) void navigator.storage.persist().catch(() => {});
 } catch {}
+if (location.hash === '#/session') {
+  const restored = readSessionSnapshot(undefined, ALL_CARDS.map(card => card.id));
+  if (restored) {
+    flow = restored.flow;
+    sessionResults = flow.results();
+    activeCard = findCard(flow.current());
+    restoreSpeechEvents(restored.events);
+    showNotice('音声を立て直しました。「話す」を押してください。');
+  } else {
+    location.hash = '#/';
+  }
+}
 render();

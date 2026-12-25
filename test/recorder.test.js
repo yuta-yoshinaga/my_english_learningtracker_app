@@ -80,3 +80,75 @@ test('recorder prefers mp4 and uses the chunk MIME type for the Blob', async () 
   assert.equal(blobType, 'audio/webm');
   assert.equal(created.length, 1);
 });
+
+
+test('recorder fallback releases tracks and builds URL from chunks before late onstop', async () => {
+  let active;
+  let stopped = 0;
+  class MediaRecorder {
+    static isTypeSupported() { return false; }
+    constructor() { active = this; this.state = 'inactive'; }
+    start(timeslice) { this.timeslice = timeslice; this.state = 'recording'; }
+    requestData() { this.ondataavailable?.({ data: new Blob(['early']) }); }
+    stop() { this.state = 'inactive'; }
+  }
+  const api = createRecorder({ mediaDevices: { getUserMedia: async () => ({
+    getTracks: () => [{ stop() { stopped++; } }]
+  }) }, MediaRecorder, URL: { createObjectURL: () => 'blob:early', revokeObjectURL() {} }, Blob });
+  assert.deepEqual(await api.start(), { ok: true });
+  assert.equal(active.timeslice, 250);
+  const result = api.stop();
+  await new Promise(resolve => setTimeout(resolve, 1550));
+  assert.equal(await result, 'blob:early');
+  assert.equal(stopped, 1);
+  active.onstop?.();
+  assert.equal(stopped, 1);
+});
+
+test('recorder returns null for zero chunks and dispose releases a recording', async () => {
+  let active;
+  let stopped = 0;
+  class MediaRecorder {
+    static isTypeSupported() { return false; }
+    constructor() { active = this; this.state = 'inactive'; }
+    start() { this.state = 'recording'; }
+    requestData() {}
+    stop() { this.state = 'inactive'; }
+  }
+  const api = createRecorder({ mediaDevices: { getUserMedia: async () => ({
+    getTracks: () => [{ stop() { stopped++; } }]
+  }) }, MediaRecorder, URL: { createObjectURL: () => 'blob:x', revokeObjectURL() {} }, Blob });
+  await api.start();
+  const result = api.stop();
+  active.onstop?.();
+  assert.equal(await result, null);
+  await api.start();
+  api.dispose();
+  await new Promise(resolve => setTimeout(resolve, 1550));
+  assert.equal(stopped, 2);
+});
+
+
+test('recorder error releases tracks and audio session and reports zero chunks', async () => {
+  let active;
+  let stopped = 0;
+  const audioSession = { type: 'play-and-record' };
+  class MediaRecorder {
+    static isTypeSupported() { return false; }
+    constructor() { active = this; this.state = 'inactive'; }
+    start() { this.state = 'recording'; }
+    requestData() {}
+    stop() { this.state = 'inactive'; }
+  }
+  const api = createRecorder({ mediaDevices: { getUserMedia: async () => ({
+    getTracks: () => [{ stop() { stopped++; } }]
+  }) }, MediaRecorder, URL: { createObjectURL: () => 'blob:x', revokeObjectURL() {} }, Blob, audioSession });
+  await api.start();
+  assert.equal(api.isBusy(), true);
+  const result = api.stop();
+  active.onerror({ error: { name: 'AbortError' } });
+  assert.equal(await result, null);
+  assert.equal(api.isBusy(), false);
+  assert.equal(stopped, 1);
+  assert.equal(audioSession.type, 'auto');
+});

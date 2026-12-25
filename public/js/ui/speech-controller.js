@@ -33,7 +33,7 @@ export function createSpeechController({ recognizer, recorder, speaker, onMode =
       recognition?.stop();
       return;
     }
-    const wait = Boolean(speaker.isActive?.() || playbackActive() || recognizer.isClosing?.());
+    const wait = Boolean(speaker.isActive?.() || playbackActive() || recognizer.isClosing?.() || recorder.isBusy?.());
     const attempt = transition('listening', { message: wait ? '準備中…' : '準備中…' });
     const begin = () => {
       waitTimer = null;
@@ -46,8 +46,7 @@ export function createSpeechController({ recognizer, recorder, speaker, onMode =
         if (detail.attempt && detail.attempt < latestSpeechAttempt) return;
         if (detail.attempt) latestSpeechAttempt = detail.attempt;
         if (name === 'onstart' || name === 'onaudiostart') onMode(mode, 'どうぞ、話してください。');
-        if (name === 'retry' || name === 'cue start' || name === 'cue end'
-          || name === 'cue failed' || name === 'wait') {
+        if (name === 'retry' || name === 'wait') {
           onMode(mode, '準備中…');
         }
       } });
@@ -60,8 +59,18 @@ export function createSpeechController({ recognizer, recorder, speaker, onMode =
       if (result.ok) onTranscript(result.transcript);
       });
     };
-    if (wait) { recordSpeechEvent('wait', { ms: 300 }); waitTimer = later(begin, 300); }
-    else begin();
+    if (recorder.isBusy?.()) {
+      const waitForRecorder = () => {
+        if (disposed || token !== attempt || mode !== 'listening') return;
+        if (recorder.isBusy()) { waitTimer = later(waitForRecorder, 50); return; }
+        recordSpeechEvent('wait', { ms: 300 });
+        waitTimer = later(begin, 300);
+      };
+      waitTimer = later(waitForRecorder, 50);
+    } else if (wait) {
+      recordSpeechEvent('wait', { ms: 300 });
+      waitTimer = later(begin, 300);
+    } else begin();
   };
 
   const record = async () => {
@@ -91,7 +100,8 @@ export function createSpeechController({ recognizer, recorder, speaker, onMode =
     const attempt = token;
     const url = await recorder.stop();
     if (disposed || token !== attempt || mode !== 'recording') return;
-    transition('idle', { message: url ? '録音しました。「自分の声を聞く」で確認できます。' : '録音できませんでした。もう一度お試しください。', stopRecorder: false, stopSpeaker: false });
+    const message = url ? '録音しました。「自分の声を聞く」で確認できます。' : 'no-data';
+    transition('idle', { message, stopRecorder: false, stopSpeaker: false });
     if (url) onRecorded(url);
   };
 
@@ -101,9 +111,19 @@ export function createSpeechController({ recognizer, recorder, speaker, onMode =
     record,
     finishRecording,
     play(text, options) {
-      transition('idle');
+      const busy = Boolean(recorder.isBusy?.());
+      const attempt = transition('idle');
       onStopPlayback();
-      speaker.speak(text, options);
+      if (!busy) { speaker.speak(text, options); return; }
+      const waitForRelease = () => {
+        if (disposed || token !== attempt) return;
+        if (recorder.isBusy?.()) { waitTimer = later(waitForRelease, 50); return; }
+        waitTimer = later(() => {
+          waitTimer = null;
+          if (!disposed && token === attempt) speaker.speak(text, options);
+        }, 300);
+      };
+      waitTimer = later(waitForRelease, 50);
     },
     leave() { transition('idle'); },
     cancelCapture() {

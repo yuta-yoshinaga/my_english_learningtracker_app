@@ -164,3 +164,30 @@ test('cancelCapture is inert while idle and leaves speaker playback alone', () =
   app.controller.cancelCapture();
   assert.equal(app.calls.filter(call => call === 'speaker.cancel').length, before);
 });
+
+
+test('recognition waits for recorder release plus the settling delay', () => {
+  const jobs = new Map();
+  let next = 0;
+  let busy = true;
+  let starts = 0;
+  const recognizer = { listen() { starts++; return { result: new Promise(() => {}), abort() {}, stop() {} }; } };
+  const controller = createSpeechController({ recognizer,
+    recorder: { isBusy: () => busy, stop() {}, start: async () => ({ ok: true }) },
+    speaker: { cancel() {}, speak() {}, isActive: () => false },
+    setTimeout(fn, ms) { const id = ++next; jobs.set(id, { fn, ms }); return id; },
+    clearTimeout(id) { jobs.delete(id); }
+  });
+  controller.listen();
+  assert.equal(starts, 0);
+  busy = false;
+  const [firstId, first] = [...jobs.entries()][0];
+  jobs.delete(firstId);
+  first.fn();
+  assert.equal(starts, 0);
+  const [secondId, second] = [...jobs.entries()][0];
+  jobs.delete(secondId);
+  assert.equal(second.ms, 300);
+  second.fn();
+  assert.equal(starts, 1);
+});

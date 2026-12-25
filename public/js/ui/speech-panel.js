@@ -7,7 +7,7 @@ const SERVICE_NOTICE = '音声認識にはAppleまたはGoogleのブラウザー
 let serviceNoticeShown = false;
 
 export function createSpeechPanel({ speaker, playback = speaker, recognizer, recorder, rate, text,
-  showSample = true, recommendTypingOnly = false, onTranscript, onRecorded }) {
+  showSample = true, recommendTypingOnly = false, onTranscript, onRecorded, onReset }) {
   const element = node('section');
   element.className = 'speech-panel';
   const status = node('p');
@@ -47,8 +47,12 @@ export function createSpeechPanel({ speaker, playback = speaker, recognizer, rec
           : (recommendTypingOnly && (message === 'no-speech' || message === 'timeout')
           ? (message === 'no-speech' ? '音声が聞こえませんでした。入力してみてください。' : '時間切れです。入力してみてください。')
           : speechMessage(message));
-        status.replaceChildren(document.createTextNode(text));
+        status.replaceChildren(document.createTextNode(message === 'no-data' ? '録音できませんでした。' : text));
         if (message !== 'aborted') status.append(node('small', `（コード: ${message}）`));
+        if (message === 'no-result' || message === 'no-start' || message === 'no-data') {
+          status.append(node('p', '声が届いていないようです。もう一度話すか、「音声を立て直す」を押してください。練習の続きから再開します。'));
+          status.append(button('音声を立て直す', () => onReset?.(), 'secondary'));
+        }
       } else status.textContent = message;
       status.hidden = status.textContent === '';
       explain.hidden = explain.textContent === '';

@@ -43,7 +43,7 @@ if (process.argv[1] === 'corrupt') {
 
 function launch(mode) {
   const result = spawnSync(process.execPath, ['--input-type=module', '-e', harness, mode], { encoding: 'utf8' });
-  assert.equal(result.status, 0, result.stderr || result.stdout);
+  assert.equal(result.status, 0, `${result.stderr}\n${result.stdout}`);
   return result.status;
 }
 

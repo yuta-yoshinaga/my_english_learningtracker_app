@@ -16,63 +16,13 @@ function clock() {
   };
 }
 
-test('deaf recognition recovers once only after cue completion', async () => {
-  const time = clock();
-  const instances = [];
-  let cueResolve;
-  const events = [];
-  class Recognition { constructor() { instances.push(this); } start() { this.started = true; } abort() {} }
-  const handle = createRecognizer({ Recognition, playCue: () => new Promise(resolve => { cueResolve = resolve; }), ...time })
-    .listen({ onEvent: name => events.push(name) });
-  instances[0].onstart();
-  time.run(6000);
-  assert.equal(instances.length, 1);
-  assert.equal(instances[0].onresult, null);
-  assert.equal(time.count(), 0);
-  cueResolve(true);
-  await Promise.resolve();
-  assert.equal(time.count(), 1);
-  time.run(200);
-  await Promise.resolve();
-  assert.equal(instances.length, 2);
-  assert.equal(instances[1].started, true);
-  assert.ok(events.includes('timeout'));
-  assert.ok(events.includes('recovered'));
-  instances[1].onresult({ results: [Object.assign([{ transcript: 'fresh' }], { isFinal: true })] });
-  assert.deepEqual(await handle.result, { ok: true, transcript: 'fresh' });
-});
-
-test('aborting during cue cancels it and prevents every later start', async () => {
-  const time = clock();
-  let finishCue;
-  let cancelled = 0;
-  const instances = [];
-  class Recognition { constructor() { instances.push(this); } start() {} abort() {} }
-  const recognizer = createRecognizer({
-    Recognition,
-    playCue: () => new Promise(resolve => { finishCue = resolve; }),
-    cancelCue: () => { cancelled++; finishCue?.(false); },
-    ...time
-  });
-  const handle = recognizer.listen();
-  instances[0].onstart();
-  time.run(6000);
-  handle.abort();
-  assert.deepEqual(await handle.result, { ok: false, reason: 'aborted' });
-  assert.equal(cancelled, 1);
-  await Promise.resolve();
-  time.run(200);
-  await Promise.resolve();
-  assert.equal(instances.length, 1);
-});
-
 test('recognizer returns transcript at limit and on ordinary error', async () => {
   const time = clock();
   let instance;
   class Recognition { constructor() { instance = this; } start() {} abort() {} }
   const handle = createRecognizer({ Recognition, ...time }).listen();
   instance.onresult({ results: [Object.assign([{ transcript: 'hello' }], { isFinal: false })] });
-  time.run(20000);
+  instance.onend();
   assert.deepEqual(await handle.result, { ok: true, transcript: 'hello' });
   const secondTime = clock();
   const second = createRecognizer({ Recognition, ...secondTime }).listen();
@@ -149,41 +99,12 @@ test('stop fallback and all settling paths clear their session timers', async ()
   void instance;
 });
 
-test('initial no-start uses one cue recovery', async () => {
-  const time = clock();
-  const instances = [];
-  class Recognition { constructor() { instances.push(this); } start() {} abort() {} }
-  const handle = createRecognizer({ Recognition, playCue: async () => false, ...time }).listen();
-  time.run(45000);
-  await Promise.resolve();
-  time.run(200);
-  await Promise.resolve();
-  assert.equal(instances.length, 2);
-  instances[1].onstart();
-  time.run(10000);
-  assert.deepEqual(await handle.result, { ok: false, reason: 'no-result' });
-});
-
 test('speaker uses only a default en-US voice', () => {
   const voices = [{ lang: 'en-US', default: false }, { lang: 'en-US', default: true }];
   let utterance;
   class Utterance { constructor() { utterance = this; } }
   createSpeaker({ synthesis: { getVoices: () => voices, speak() {}, cancel() {} }, Utterance, ...clock() }).speak('hello');
   assert.equal(utterance.voice, voices[1]);
-});
-
-test('speaker cue resolves only from utterance end with quiet cue settings', async () => {
-  const time = clock();
-  let utterance;
-  class Utterance { constructor(text) { this.text = text; utterance = this; } }
-  const speaker = createSpeaker({ synthesis: { speak() {}, cancel() {} }, Utterance, ...time });
-  const cue = speaker.cue();
-  assert.equal(utterance.text, 'Okay');
-  assert.equal(utterance.volume, 0.2);
-  assert.equal(utterance.rate, 1.4);
-  assert.equal(utterance.lang, 'en-US');
-  utterance.onend();
-  assert.equal(await cue, true);
 });
 
 test('speaker cancels synthesis only while it is speaking or pending', () => {
@@ -197,37 +118,6 @@ test('speaker cancels synthesis only while it is speaking or pending', () => {
   assert.equal(speaker.isActive(), true);
   speaker.cancel();
   assert.equal(cancels, 1);
-});
-
-test('recognizer early end recovers with a fresh instance', async () => {
-  const time = clock();
-  const instances = [];
-  class Recognition { constructor() { instances.push(this); } start() { this.starts = (this.starts || 0) + 1; } abort() {} }
-  const handle = createRecognizer({ Recognition, playCue: async () => true, ...time }).listen();
-  instances[0].onstart();
-  instances[0].onend();
-  await Promise.resolve();
-  time.run(200);
-  await Promise.resolve();
-  assert.equal(instances.length, 2);
-  instances[1].onstart();
-  instances[1].onresult({ results: [Object.assign([{ transcript: 'kept' }], { isFinal: true })] });
-  assert.deepEqual(await handle.result, { ok: true, transcript: 'kept' });
-});
-
-test('recovered attempt reports no-result after ten seconds', async () => {
-  const time = clock();
-  const instances = [];
-  class Recognition { constructor() { instances.push(this); } start() {} abort() {} }
-  const handle = createRecognizer({ Recognition, playCue: async () => false, ...time, getStoredSuccess: () => true }).listen();
-  instances[0].onstart();
-  time.run(6000);
-  await Promise.resolve();
-  time.run(200);
-  await Promise.resolve();
-  instances[1].onstart();
-  time.run(10000);
-  assert.deepEqual(await handle.result, { ok: false, reason: 'no-result' });
 });
 
 test('recognizer empty stop and empty final are no-speech; denied errors override transcript', async () => {
@@ -421,4 +311,36 @@ test('every emitted speech and recorder reason has a message and user abort is s
     assert.ok(reason.endsWith('aborted') || speechMessage(reason).length > 0, reason);
   }
   assert.equal(speechMessage('recorder-aborted'), '');
+});
+
+
+test('no-result reports immediately without creating a retry instance', async () => {
+  const time = clock();
+  const instances = [];
+  class Recognition {
+    constructor() { instances.push(this); }
+    start() {}
+    abort() { this.onerror?.({ error: 'aborted' }); }
+  }
+  const handle = createRecognizer({ Recognition, ...time }).listen();
+  instances[0].onstart();
+  time.run(6000);
+  assert.deepEqual(await handle.result, { ok: false, reason: 'no-result' });
+  assert.equal(instances.length, 1);
+});
+
+
+test('early recognition end retries once with a fresh instance after 300ms', async () => {
+  const time = clock();
+  const instances = [];
+  class Recognition { constructor() { instances.push(this); } start() {} abort() {} }
+  const handle = createRecognizer({ Recognition, ...time }).listen();
+  instances[0].onstart();
+  instances[0].onend();
+  assert.equal(instances.length, 1);
+  time.run(300);
+  assert.equal(instances.length, 2);
+  instances[1].onstart();
+  instances[1].onerror({ error: 'not-allowed' });
+  assert.deepEqual(await handle.result, { ok: false, reason: 'not-allowed' });
 });
