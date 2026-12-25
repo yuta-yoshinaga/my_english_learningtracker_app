@@ -1,0 +1,25 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildSession } from '../public/js/core/session.js';
+import { createState } from '../public/js/core/progress.js';
+
+test('session orders due started cards before unstarted curriculum cards without duplicates', () => {
+  const state = createState();
+  state.cards = {
+    late: { box: 1, dueDay: '2026-12-25', reps: 1, lapses: 0 },
+    early: { box: 2, dueDay: '2026-12-20', reps: 2, lapses: 0 },
+    future: { box: 2, dueDay: '2026-12-30', reps: 2, lapses: 0 }
+  };
+  const cards = [{id:'u1'}, {id:'late'}, {id:'early'}, {id:'u2'}, {id:'early'}, {id:'future'}];
+  assert.deepEqual(buildSession({ cards, state, today: '2026-12-26', size: 5, rng: () => 0.5 }), ['early','late','u1','u2']);
+});
+
+test('ties use rng and sessions return available cards only', () => {
+  const state = createState();
+  state.cards = {
+    a: { box: 1, dueDay: '2026-12-25', reps: 1, lapses: 0 },
+    b: { box: 1, dueDay: '2026-12-25', reps: 1, lapses: 0 }
+  };
+  assert.deepEqual(buildSession({ cards: [{id:'a'}, {id:'b'}], state, today: '2026-12-26', size: 9, rng: () => 0 }), ['a','b']);
+  assert.deepEqual(buildSession({ cards: [{id:'x'}], state, today: '2026-12-26', size: 1, rng: () => 0 }), ['x']);
+});
