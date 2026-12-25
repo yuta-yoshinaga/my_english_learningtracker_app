@@ -52,7 +52,7 @@ export function importState(json) {
     if (typeof json !== 'string') throw new Error('input must be JSON text');
     const source = JSON.parse(json);
     if (!plain(source) || source.version !== 1 || !plain(source.cards) || !plain(source.days) || !plain(source.settings)) throw new Error('invalid state shape or version');
-    if (Object.keys(source.settings).some(key => !['rate', 'dailyGoal'].includes(key)) || typeof source.settings.rate !== 'number' || !Number.isFinite(source.settings.rate) || source.settings.rate < 0 || source.settings.rate > 1 || !Number.isInteger(source.settings.dailyGoal) || source.settings.dailyGoal < 1 || source.settings.dailyGoal > 10000) throw new Error('invalid settings');
+    if (Object.keys(source.settings).some(key => !['rate', 'dailyGoal'].includes(key)) || typeof source.settings.rate !== 'number' || !Number.isFinite(source.settings.rate) || source.settings.rate < 0.5 || source.settings.rate > 1.5 || !Number.isInteger(source.settings.dailyGoal) || source.settings.dailyGoal < 1 || source.settings.dailyGoal > 10000) throw new Error('invalid settings');
     const state = createState(); state.settings = { rate: source.settings.rate, dailyGoal: source.settings.dailyGoal };
     for (const [id, card] of Object.entries(source.cards)) {
       if (!id || ['__proto__', 'constructor', 'prototype'].includes(id) || !plain(card) || !Number.isInteger(card.box) || card.box < 0 || card.box > 5 || !validDay(card.dueDay) || !Number.isInteger(card.reps) || card.reps < 0 || !Number.isInteger(card.lapses) || card.lapses < 0) throw new Error('invalid card');

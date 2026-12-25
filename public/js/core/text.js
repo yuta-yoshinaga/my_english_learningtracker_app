@@ -1,17 +1,17 @@
-/** @type {Readonly<Record<string, string>>} */
-const contractions = Object.freeze({
+/** @type {ReadonlyMap<string, string>} */
+const contractions = new Map(Object.entries({
   "it's": 'it is', "that's": 'that is', "there's": 'there is', "he's": 'he is', "she's": 'she is', "what's": 'what is',
-  "i'm": 'i am', "i'll": 'i would', "i'd": 'i would', "i've": 'i have', "you're": 'you are', "we're": 'we are', "they're": 'they are', "we'll": 'we will',
+  "i'm": 'i am', "i'll": 'i will', "i'd": 'i would', "i've": 'i have', "you're": 'you are', "we're": 'we are', "they're": 'they are', "we'll": 'we will',
   "don't": 'do not', "doesn't": 'does not', "didn't": 'did not', "isn't": 'is not', "aren't": 'are not', "wasn't": 'was not', "weren't": 'were not',
   "can't": 'can not', cannot: 'can not', "won't": 'will not', "couldn't": 'could not', "shouldn't": 'should not', "wouldn't": 'would not', "let's": 'let us'
-});
+}));
 
 /** @param {unknown} text @returns {string[]} */
 export function tokenize(text) {
   if (typeof text !== 'string' || !text.trim()) return [];
   const normalized = text.toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
   const raw = normalized.match(/[a-z0-9]+(?:'[a-z0-9]+)*/g) ?? [];
-  return raw.flatMap(word => (contractions[word] ?? word).split(' '));
+  return raw.flatMap(word => (word === 'ok' ? 'okay' : contractions.get(word) ?? word).split(' '));
 }
 
 /** @param {string|unknown} expected @param {string|unknown} actual @returns {{type:'same'|'missing'|'extra',word:string}[]} */

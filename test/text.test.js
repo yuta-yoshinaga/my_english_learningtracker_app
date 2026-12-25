@@ -4,11 +4,17 @@ import { tokenize, diffWords, similarity } from '../public/js/core/text.js';
 
 test('tokenize normalizes case, curly quotes, punctuation, and explicit contractions', () => {
   assert.deepEqual(tokenize("IT’S what’s there’s he's she's I'm I'll I'd I've you're we're they're we'll don't doesn't didn't isn't aren't wasn't weren't can't cannot won't couldn't shouldn't wouldn't let's"),
-    'it is what is there is he is she is i am i would i would i have you are we are they are we will do not does not did not is not are not was not were not can not can not will not could not should not would not let us'.split(' '));
+    'it is what is there is he is she is i am i will i would i have you are we are they are we will do not does not did not is not are not was not were not can not can not will not could not should not would not let us'.split(' '));
   assert.deepEqual(tokenize('My boss’s, “great” plan!'), ['my', "boss's", 'great', 'plan']);
   assert.deepEqual(tokenize(null), []);
   assert.deepEqual(tokenize(undefined), []);
   assert.deepEqual(tokenize('  '), []);
+});
+
+test('tokenize expands I will and safely handles prototype property words', () => {
+  assert.deepEqual(tokenize("I'll go"), ['i', 'will', 'go']);
+  assert.deepEqual(tokenize('constructor'), ['constructor']);
+  assert.equal(similarity('ok', 'okay'), 1);
 });
 
 test('diffWords reports ordered LCS differences', () => {

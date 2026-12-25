@@ -48,7 +48,18 @@ test('import/export validates untrusted state and strips unknown keys', () => {
   const parsed = importState(exportState(state));
   assert.equal(parsed.ok, true);
   assert.deepEqual(parsed.state.cards.a, { box: 5, dueDay: '2026-12-26', reps: 4, lapses: 0 });
-  for (const value of ['{', 'null', '[]', JSON.stringify({ ...state, version: 2 }), JSON.stringify({ ...state, cards: { a: { box: 8, dueDay: '2026-02-30', reps: 0, lapses: 0 } } }), JSON.stringify({ ...state, days: { '2026-12-26': { reviews: -1, speaking: 0 } } }), JSON.stringify({ ...state, settings: { rate: 1.5, dailyGoal: 10 } }), JSON.stringify({ ...state, cards: JSON.parse('{"__proto__":{"box":1}}') })]) {
+  for (const value of ['{', 'null', '[]', JSON.stringify({ ...state, version: 2 }), JSON.stringify({ ...state, cards: { a: { box: 8, dueDay: '2026-02-30', reps: 0, lapses: 0 } } }), JSON.stringify({ ...state, days: { '2026-12-26': { reviews: -1, speaking: 0 } } }), JSON.stringify({ ...state, settings: { rate: 1.6, dailyGoal: 10 } }), JSON.stringify({ ...state, cards: JSON.parse('{"__proto__":{"box":1}}') })]) {
     assert.equal(importState(value).ok, false, value);
+  }
+});
+
+test('import accepts the inclusive speaking rate range from 0.5 to 1.5', () => {
+  const state = createState();
+  for (const rate of [0.5, 1, 1.5]) {
+    const parsed = importState(JSON.stringify({ ...state, settings: { rate, dailyGoal: 10 } }));
+    assert.equal(parsed.ok, true, `rate ${rate}`);
+  }
+  for (const rate of [0, 0.49, 1.51]) {
+    assert.equal(importState(JSON.stringify({ ...state, settings: { rate, dailyGoal: 10 } })).ok, false, `rate ${rate}`);
   }
 });
