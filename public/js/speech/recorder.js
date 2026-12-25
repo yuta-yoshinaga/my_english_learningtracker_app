@@ -57,26 +57,34 @@ export function createRecorder({ mediaDevices, MediaRecorder, URL, Blob }) {
     }
     stream = acquired;
     try {
+      const recordingStream = acquired;
+      const recordingChunks = [];
       const mimeType = ['audio/mp4', 'audio/webm'].find(type => MediaRecorder.isTypeSupported?.(type));
-      recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
-      recorder.ondataavailable = event => {
+      const recording = mimeType ? new MediaRecorder(recordingStream, { mimeType }) : new MediaRecorder(recordingStream);
+      recorder = recording;
+      stream = recordingStream;
+      chunks = recordingChunks;
+      recording.ondataavailable = event => {
         if (event.data?.size) {
-          chunks.push(event.data);
+          recordingChunks.push(event.data);
         }
       };
-      recorder.onstop = () => {
-        stopTracks(stream);
-        stream = null;
-        if (chunks.length && !disposed) {
-          objectUrl = URL.createObjectURL(new Blob(chunks, { type: recorder.mimeType }));
+      recording.onstop = () => {
+        stopTracks(recordingStream);
+        if (recorder === recording) stream = null;
+        let recordingUrl = null;
+        if (recordingChunks.length && !disposed) {
+          recordingUrl = URL.createObjectURL(new Blob(recordingChunks, { type: recording.mimeType }));
+          if (recorder === recording) objectUrl = recordingUrl;
         }
+        if (recorder !== recording) return;
         const resolveStop = stopPromise;
         stopPromise = null;
         if (resolveStop) {
-          resolveStop(objectUrl);
+          resolveStop(recordingUrl);
         }
       };
-      recorder.start();
+      recording.start();
       pending = false;
       return { ok: true };
     } catch {

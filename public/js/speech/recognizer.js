@@ -44,9 +44,6 @@ export function createRecognizer({ Recognition, setTimeout: later = globalThis.s
         settled = true;
         clearTimers();
         detach();
-        try { instance.stop(); } catch {
-          try { instance.abort(); } catch {}
-        }
         resolveResult(value);
       };
       const finishTranscript = () => {
@@ -73,7 +70,10 @@ export function createRecognizer({ Recognition, setTimeout: later = globalThis.s
         transcript = results.map(row => row[0]?.transcript || '').join(' ').trim();
         onInterim(transcript);
         if (results.some(row => row.isFinal)) {
+          try { instance.stop(); } catch {}
           finishTranscript();
+          instance.onend = () => { ended = true; instance.onend = null; };
+          later(() => { if (!ended) { try { instance.abort(); } catch {} } }, 1000);
         }
       };
       instance.onerror = event => {
@@ -84,14 +84,15 @@ export function createRecognizer({ Recognition, setTimeout: later = globalThis.s
         }
         finish({ ok: false, reason });
       };
-      instance.onend = finishTranscript;
+      let ended = false;
+      instance.onend = () => { ended = true; finishTranscript(); };
       arm(() => {
         if (!activity) {
           try { instance.abort(); } catch {}
           finish({ ok: false, reason: 'timeout' });
         }
-      }, 6000);
-      arm(() => {
+      }, 45000);
+      const longWatchdog = () => {
         if (!settled) {
           try { instance.abort(); } catch {}
           if (transcript) {
@@ -100,7 +101,28 @@ export function createRecognizer({ Recognition, setTimeout: later = globalThis.s
             finish({ ok: false, reason: 'timeout' });
           }
         }
-      }, 20000);
+      };
+      let listeningTimer = null;
+      let startupTimer = null;
+      const startListeningTimer = () => {
+        if (listeningTimer !== null) return;
+        listeningTimer = later(longWatchdog, 20000);
+        timers.add(listeningTimer);
+      };
+      const originalMark = markActivity;
+      const markAndArm = () => { originalMark(); startListeningTimer(); };
+      startupTimer = [...timers][0] ?? null;
+      const markFirstEvent = () => {
+        if (startupTimer !== null) { clear(startupTimer); timers.delete(startupTimer); startupTimer = null; }
+        markAndArm();
+      };
+      instance.onstart = markFirstEvent;
+      instance.onaudiostart = markFirstEvent;
+      instance.onspeechstart = markFirstEvent;
+      const originalResult = instance.onresult;
+      instance.onresult = event => { markFirstEvent(); originalResult(event); };
+      const originalError = instance.onerror;
+      instance.onerror = event => { markFirstEvent(); originalError(event); };
       try {
         instance.start();
       } catch {
@@ -115,7 +137,7 @@ export function createRecognizer({ Recognition, setTimeout: later = globalThis.s
           }
           stopRequested = true;
           try { instance.stop(); } catch { finishTranscript(); return; }
-          arm(finishTranscript, 1500);
+          arm(() => { try { instance.abort(); } catch {} finishTranscript(); }, 1500);
         },
         abort() {
           if (settled) {

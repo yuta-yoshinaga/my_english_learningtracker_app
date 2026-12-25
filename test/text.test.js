@@ -17,6 +17,14 @@ test('tokenize expands I will and safely handles prototype property words', () =
   assert.equal(similarity('ok', 'okay'), 1);
 });
 
+test('tokenize strips accents and expands only explicit new contractions', () => {
+  assert.deepEqual(tokenize("café something's everything's nothing's who's where's how's here's you'll they'll he'll she'll it'll you've we've they've haven't hasn't"),
+    ['cafe', 'something', 'is', 'everything', 'is', 'nothing', 'is', 'who', 'is', 'where', 'is', 'how', 'is', 'here', 'is',
+      'you', 'will', 'they', 'will', 'he', 'will', 'she', 'will', 'it', 'will', 'you', 'have', 'we', 'have', 'they', 'have',
+      'have', 'not', 'has', 'not']);
+  assert.deepEqual(tokenize("Mira's"), ["mira's"]);
+});
+
 test('diffWords reports ordered LCS differences', () => {
   assert.deepEqual(diffWords('I like tea', 'I really like coffee'), [
     { type: 'same', word: 'i' }, { type: 'extra', word: 'really' }, { type: 'same', word: 'like' },

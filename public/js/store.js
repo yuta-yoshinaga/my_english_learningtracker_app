@@ -42,18 +42,44 @@ export function createStore({ getStorage = () => globalThis.localStorage, onWarn
   const save = state => {
     memory = clone(state);
     try {
-      storage()?.setItem(KEY, exportState(memory));
+      const target = storage();
+      if (!target) return false;
+      target.setItem(KEY, exportState(memory));
+      return true;
     } catch {
       onWarning(STORAGE_WARNING);
+      return false;
     }
+  };
+  const refresh = () => {
+    try {
+      const raw = storage()?.getItem(KEY);
+      if (raw !== null && raw !== undefined) {
+        const parsed = importState(raw);
+        if (parsed.ok) memory = clone(parsed.state);
+      }
+    } catch { onWarning(STORAGE_WARNING); }
+    return get();
+  };
+  const update = fn => {
+    let latest = memory;
+    try {
+      const raw = storage()?.getItem(KEY);
+      if (raw !== null && raw !== undefined) {
+        const parsed = importState(raw);
+        if (parsed.ok) latest = parsed.state;
+      }
+    } catch { onWarning(STORAGE_WARNING); }
+    const next = fn(clone(latest));
+    return save(next);
   };
   const replace = json => {
     const parsed = importState(json);
     if (!parsed.ok) {
       return parsed;
     }
-    save(parsed.state);
-    return parsed;
+    const persisted = save(parsed.state);
+    return { ...parsed, saved: persisted };
   };
   const exportData = () => exportState(memory);
   const markExported = milliseconds => {
@@ -79,7 +105,7 @@ export function createStore({ getStorage = () => globalThis.localStorage, onWarn
       return null;
     }
   };
-  return { get, save, replace, export: exportData, markExported, lastExportedAt };
+  return { get, save, replace, update, refresh, export: exportData, markExported, lastExportedAt };
 }
 
 function clone(value) {

@@ -8,6 +8,8 @@ export function validateUnits(units) {
   const errors = [];
   const ids = new Set();
   const sentences = new Set();
+  const japanese = new Set();
+  const english = new Set();
   if (!Array.isArray(units)) return ['units must be an array'];
   const addId = (id, path) => {
     if (typeof id !== 'string' || !/^[a-z]+(?:-[a-z0-9]+)*$/.test(id)) errors.push(`${path}: invalid id`);
@@ -38,13 +40,28 @@ export function validateUnits(units) {
       if (card.kind === 'phrase') {
         for (const field of ['ja', 'en']) if (!nonempty(card[field])) errors.push(`${cardPath}.${field}: required`);
         if (nonempty(card.en)) {
+          const jaKey = card.ja.trim();
           const key = card.en.toLowerCase().trim();
+          if (japanese.has(jaKey)) errors.push(`${cardPath}.ja: duplicate Japanese sentence`);
+          if (english.has(key)) errors.push(`${cardPath}.en: duplicate English sentence`);
+          japanese.add(jaKey);
+          english.add(key);
           if (sentences.has(key)) errors.push(`${cardPath}.en: duplicate sentence`);
           sentences.add(key);
           if (!matchesAny(card.en, card.patterns)) errors.push(`${cardPath}.en: does not match a pattern`);
         }
       } else if (card.kind === 'talk') {
         for (const field of ['questionEn', 'questionJa']) if (!nonempty(card[field])) errors.push(`${cardPath}.${field}: required`);
+        if (nonempty(card.questionJa)) {
+          const key = card.questionJa.trim();
+          if (japanese.has(key)) errors.push(`${cardPath}.questionJa: duplicate Japanese sentence`);
+          japanese.add(key);
+        }
+        if (nonempty(card.questionEn)) {
+          const key = card.questionEn.toLowerCase().trim();
+          if (english.has(key)) errors.push(`${cardPath}.questionEn: duplicate English sentence`);
+          english.add(key);
+        }
         if (
           !Array.isArray(card.starters) || card.starters.length < 2 || card.starters.length > 3 ||
           card.starters.some(item => !nonempty(item))
@@ -55,6 +72,8 @@ export function validateUnits(units) {
         ) errors.push(`${cardPath}.models: expected two or three answers`);
         else card.models.forEach((model, modelIndex) => {
           const key = model.toLowerCase().trim();
+          if (english.has(key)) errors.push(`${cardPath}.models[${modelIndex}]: duplicate English sentence`);
+          english.add(key);
           if (sentences.has(key)) errors.push(`${cardPath}.models[${modelIndex}]: duplicate sentence`);
           sentences.add(key);
           if (!matchesAny(model, card.patterns)) errors.push(`${cardPath}.models[${modelIndex}]: does not match a pattern`);

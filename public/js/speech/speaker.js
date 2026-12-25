@@ -2,10 +2,10 @@
 export function createSpeaker({ synthesis, Utterance, setTimeout: later = globalThis.setTimeout, clearTimeout: clear = globalThis.clearTimeout }) {
   let current = null;
   let timer = null;
-  let voicesRegistered = false;
   const chooseVoice = utterance => {
     const voices = synthesis?.getVoices?.() || [];
-    utterance.voice = voices.find(voice => /^en-US$/i.test(voice.lang)) || voices.find(voice => /^en/i.test(voice.lang)) || null;
+    const voice = voices.find(item => item.default === true && /^en-US(?:-|$)/i.test(item.lang));
+    if (voice) utterance.voice = voice;
   };
   const clearWatchdog = () => {
     if (timer !== null) {
@@ -33,14 +33,6 @@ export function createSpeaker({ synthesis, Utterance, setTimeout: later = global
     utterance.rate = rate;
     current = utterance;
     chooseVoice(utterance);
-    if (!voicesRegistered) {
-      synthesis.onvoiceschanged = () => {
-        if (current) {
-          chooseVoice(current);
-        }
-      };
-      voicesRegistered = true;
-    }
     const finish = () => {
       if (current !== utterance) {
         return;

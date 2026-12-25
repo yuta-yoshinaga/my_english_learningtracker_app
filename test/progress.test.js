@@ -26,11 +26,20 @@ test('review updates Leitner scheduling and day counts immutably', () => {
   assert.equal(initial.cards.x, undefined);
   assert.deepEqual(d1.cards.x, { box: 1, dueDay: '2026-12-27', reps: 1, lapses: 0 });
   const d2 = review(d1, 'x', 'easy', { now: new Date('2026-12-26T01:00:00Z'), spoken: true });
-  assert.deepEqual(d2.cards.x, { box: 3, dueDay: '2027-01-02', reps: 2, lapses: 0 });
+  assert.deepEqual(d2.cards.x, { box: 1, dueDay: '2026-12-27', reps: 2, lapses: 0 });
   assert.deepEqual(d2.days['2026-12-26'], { reviews: 2, speaking: 1 });
   const again = review(d2, 'x', 'again', { now: new Date('2026-12-26T01:00:00Z') });
   assert.deepEqual(again.cards.x, { box: 0, dueDay: '2026-12-26', reps: 3, lapses: 1 });
   assert.throws(() => review(initial, 'x', 'bad', { now: new Date() }));
+});
+
+test('early reviews keep the existing box and due day except again', () => {
+  const state = createState();
+  state.cards.x = { box: 2, dueDay: '2026-12-30', reps: 4, lapses: 1 };
+  const good = review(state, 'x', 'good', { now: new Date('2026-12-26T12:00:00Z') });
+  assert.deepEqual(good.cards.x, { box: 2, dueDay: '2026-12-30', reps: 5, lapses: 1 });
+  const again = review(state, 'x', 'again', { now: new Date('2026-12-26T12:00:00Z') });
+  assert.deepEqual(again.cards.x, { box: 0, dueDay: '2026-12-26', reps: 5, lapses: 2 });
 });
 
 test('streak and summary count active days and due cards', () => {
