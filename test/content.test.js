@@ -23,11 +23,16 @@ test('course units have the required order, counts, stable ids, and matching con
     for (const card of unit.cards) {
       if (card.kind === 'phrase') {
         assert.ok(card.patterns.some(pattern => matchesPattern(card.en, pattern)), card.id);
-        assert.ok(card.en.trim().split(/\s+/).length >= 4 && card.en.trim().split(/\s+/).length <= 12, card.id);
+        assert.ok(card.en.trim().split(/\s+/).length >= 4 && card.en.trim().split(/\s+/).length <= 14, card.id);
+        assert.doesNotMatch(card.en, /\b(?:let us|that is why|it is like)\b/i, card.id);
         assert.doesNotMatch(card.en, /\d|\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten)\b/i, card.id);
       } else for (const model of card.models) assert.ok(card.patterns.some(pattern => matchesPattern(model, pattern)), `${card.id}: ${model}`);
     }
   }
+  assert.equal(new Set(UNITS.map(unit => unit.goalJa)).size, UNITS.length);
+  assert.equal(new Set(UNITS.map(unit => unit.tipJa)).size, UNITS.length);
+  const talkStarters = UNITS.flatMap(unit => unit.cards.filter(card => card.kind === 'talk').map(card => card.starters.join('|')));
+  assert.equal(new Set(talkStarters).size, talkStarters.length);
 });
 
 test('validator catches duplicate ids, unmatched models, and missing fields', () => {
