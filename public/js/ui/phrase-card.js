@@ -55,11 +55,8 @@ export function createPhraseCard({ card, reviewed, onTranscript, onRate, onSkipR
     speechPanel.cancelCapture();
     transcriptField.hidden = false;
     transcriptField.focus();
-    if (!actions.querySelector('.typed-confirm')) {
-      const confirm = button('確認する', () => cardApi.confirmTyped(), 'secondary');
-      confirm.classList.add('typed-confirm');
-      actions.append(confirm);
-    }
+    keyboard.hidden = true;
+    actions.insertBefore(confirmButton(), actions.querySelector('.rating-row'));
   }, 'text-button');
   actions.prepend(speechPanel.element);
   speechPanel.element.querySelector('.speech-after-row').append(keyboard);
@@ -72,7 +69,11 @@ export function createPhraseCard({ card, reviewed, onTranscript, onRate, onSkipR
     }
     return confirm;
   };
-  const showAttemptControls = () => actions.append(confirmButton(), onRate());
+  const showAttemptControls = () => {
+    speechPanel.element.querySelector('.speech-after-row button').hidden = true;
+    if (!transcriptField.hidden) actions.append(confirmButton());
+    actions.append(onRate());
+  };
   cardApi = {
     element,
     bottom,

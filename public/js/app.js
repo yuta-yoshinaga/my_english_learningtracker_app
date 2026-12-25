@@ -98,7 +98,6 @@ function refreshVisibleScreen() {
   store.refresh();
   const path = location.hash.slice(1) || '/';
   if (path === '/') screens.home();
-  else if (path === '/settings') screens.settings(true);
   else if (path === '/result' && flow?.finished()) screens.result();
 }
 window.addEventListener('storage', refreshVisibleScreen);

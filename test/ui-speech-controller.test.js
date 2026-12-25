@@ -73,6 +73,32 @@ test('double taps do not create multiple active listening attempts', () => {
   const app = setup();
   app.controller.listen();
   app.controller.listen();
+  app.controller.listen();
   assert.equal(app.pending.length, 1);
-  assert.equal(app.controller.mode, 'idle');
+  assert.ok(app.calls.includes('recognizer.stop'));
+  assert.ok(!app.calls.includes('recognizer.abort'));
+});
+
+test('stopping keeps what was already said', async () => {
+  const heard = [];
+  let settle;
+  let aborted = false;
+  const handle = {
+    result: new Promise(resolve => { settle = resolve; }),
+    stop: () => settle({ ok: true, transcript: 'I think so' }),
+    abort: () => { aborted = true; }
+  };
+  const controller = createSpeechController({
+    recognizer: { listen: () => handle },
+    recorder: { start: async () => ({ ok: true }), stop: async () => null },
+    speaker: { speak() {}, cancel() {} },
+    onTranscript: text => heard.push(text)
+  });
+  controller.listen();
+  controller.listen();
+  await handle.result;
+  await Promise.resolve();
+  assert.deepEqual(heard, ['I think so']);
+  assert.equal(aborted, false);
+  assert.equal(controller.mode, 'idle');
 });

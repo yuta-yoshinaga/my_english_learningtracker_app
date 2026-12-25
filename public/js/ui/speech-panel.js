@@ -2,6 +2,7 @@ import { button, node } from './dom.js';
 import { speechMessage } from './messages.js';
 import { createSpeechController } from './speech-controller.js';
 
+const SERVICE_NOTICE = '音声認識にはAppleまたはGoogleのブラウザー音声サービスを使います。このアプリ自体は音声を保存・送信しません。';
 let serviceNoticeShown = false;
 
 export function createSpeechPanel({ speaker, playback = speaker, recognizer, recorder, rate, text,
@@ -34,12 +35,14 @@ export function createSpeechPanel({ speaker, playback = speaker, recognizer, rec
         recordButton.textContent = mode === 'starting' || mode === 'recording' ? '録音を止める' : '録音する';
         recordButton.classList.toggle('is-active', mode === 'starting' || mode === 'recording');
       }
-      status.textContent = message ? speechMessage(message) : '';
-      if (message === '録音中です。' || message === '録音しました。' || message.startsWith('認識中:')) {
-        status.textContent = message;
-      }
+      const isReasonCode = /^[a-z-]+$/.test(message);
+      status.textContent = isReasonCode ? speechMessage(message) : message;
     },
-    onTranscript: result => { if (alive) onTranscript?.(result); },
+    onTranscript: result => {
+      if (!alive) return;
+      if (explain.textContent === SERVICE_NOTICE) explain.textContent = '';
+      onTranscript?.(result);
+    },
     onRecorded: url => {
       if (!alive) return;
       onRecorded?.();
@@ -66,7 +69,7 @@ export function createSpeechPanel({ speaker, playback = speaker, recognizer, rec
   primary = button('話す', () => {
     if (!serviceNoticeShown) {
       serviceNoticeShown = true;
-      explain.textContent = '音声認識にはAppleまたはGoogleのブラウザー音声サービスを使います。このアプリ自体は音声を保存・送信しません。';
+      explain.textContent = SERVICE_NOTICE;
     }
     controller.listen();
   }, 'primary');

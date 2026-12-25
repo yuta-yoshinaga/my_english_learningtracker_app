@@ -21,10 +21,11 @@ export function createSpeechController({ recognizer, recorder, speaker, onMode =
   const listen = () => {
     if (disposed || mode === 'starting' || mode === 'recording') return;
     if (mode === 'listening') {
-      transition('idle');
+      // stop() keeps what was already said; abort() would throw it away.
+      recognition?.stop();
       return;
     }
-    const attempt = transition('listening');
+    const attempt = transition('listening', { message: '聞いています。' });
     const handle = recognizer.listen({ onInterim: text => {
       if (!disposed && token === attempt && mode === 'listening') onMode(mode, `認識中: ${text}`);
     } });

@@ -1,5 +1,6 @@
 import { button, node, screen } from './dom.js';
 import { nextIntervalCaption } from '../core/view-model.js';
+import { localDay } from '../core/progress.js';
 import { acceptedPatterns, gradeComposition } from '../core/grade.js';
 import { UNITS } from '../content/index.js';
 import { createPhraseCard } from './phrase-card.js';
@@ -21,12 +22,12 @@ export function createSession({ position, onClose, onRate }) {
     element: view.element,
     scroll: view.scroll,
     bottom: view.element.lastElementChild,
-    ratings(box) {
+    ratings(cardState) {
       const row = node('div');
       row.className = 'rating-row';
       for (const [rating, label] of [['again', 'まだ'], ['good', 'できた'], ['easy', '余裕']]) {
         const control = button('', () => onRate(rating), 'rating-button');
-        control.append(node('strong', label), node('small', nextIntervalCaption(rating, box)));
+        control.append(node('strong', label), node('small', nextIntervalCaption(rating, cardState, localDay(new Date()))));
         row.append(control);
       }
       return row;
@@ -39,7 +40,7 @@ export function createSessionCard({ card, state, position, speaker,
   playback, recognizer, recorder, onClose, onRate, onSpoken }) {
   const wrapper = createSession({ position, onClose, onRate });
   let cardView;
-  const rateRow = () => wrapper.ratings(state.cards[card.id]?.box || 0);
+  const rateRow = () => wrapper.ratings(state.cards[card.id] ?? null);
   const speechPanel = createSpeechPanel({ speaker, playback, recognizer, recorder, rate: state.settings.rate,
     text: card.kind === 'phrase' ? card.en : card.questionEn, showSample: card.kind === 'phrase',
     onTranscript: transcript => { onSpoken(); cardView.setTranscript(transcript); },
@@ -51,9 +52,18 @@ export function createSessionCard({ card, state, position, speaker,
       onSkipRate: () => wrapper.bottom.replaceChildren(rateRow()), onRate: rateRow
     });
   } else {
+    const showTalkRatings = () => {
+      wrapper.bottom.querySelector('.rating-row')?.remove();
+      wrapper.bottom.querySelector('.speech-after-row').hidden = true;
+      wrapper.bottom.append(rateRow());
+    };
+    speechPanel.element.addEventListener('skip-rating', () => {
+      speechPanel.cancelCapture();
+      showTalkRatings();
+    });
     cardView = createTalkCard({ card, speechPanel, bottomZone: wrapper.bottom,
       onSpeak: text => playback.speak(text, { rate: state.settings.rate }),
-      onCheck: (answer, bottom) => {
+      onCheck: answer => {
         const unit = UNITS.find(candidate => candidate.cards.some(item => item.id === card.id));
         const result = gradeComposition(answer, { patterns: acceptedPatterns(card, unit), models: card.models });
         const feedback = cardView.element.querySelector('.talk-feedback');
@@ -74,8 +84,7 @@ export function createSessionCard({ card, state, position, speaker,
           feedback.append(node('p', model, { lang: 'en' }), listen);
         }
         feedback.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-        bottom.querySelector('.rating-row')?.remove();
-        bottom.append(rateRow());
+        showTalkRatings();
       }
     });
   }
