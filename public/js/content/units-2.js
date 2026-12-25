@@ -172,8 +172,7 @@ export const UNITS_TWO = [
   ], [
     talk('facts-t1', 'What is in a place where you like to work?',
  '好きな作業場所には何がありますか？', ['There\'s ___ right by ...', 'My favorite spot has ...',
- 'I like working near ___ because ...'], ['there\'s *', 'there are *',
- '* is *'], ['There\'s a quiet corner by the window. I can take calls there without bothering anyone.',
+ 'I like working near ___ because ...'], ['there\'s *', 'there are *'], ['There\'s a quiet corner by the window. I can take calls there without bothering anyone.',
  'There are plants and a small table in my favorite spot. It feels calm in the afternoon.']),
     talk('facts-t2', 'What can you do near your home or office?',
  '家や職場の近くでは何ができますか？', ['There\'s a place where ...', 'Around my office, we can ...',

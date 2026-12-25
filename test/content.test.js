@@ -61,6 +61,17 @@ test('every talk frame and starter filled with plain words is accepted', () => {
   }
 });
 
+test('every talk model is accepted and unrelated fragments are rejected', () => {
+  for (const unit of UNITS) for (const card of unit.cards.filter(item => item.kind === 'talk')) {
+    const patterns = acceptedPatterns(card, unit);
+    for (const model of card.models) {
+      assert.equal(gradeComposition(model, { patterns, models: card.models }).patternUsed, true, `${card.id}: ${model}`);
+    }
+    assert.equal(gradeComposition('Bananas yellow.', { patterns }).patternUsed, false, card.id);
+    assert.ok(!card.patterns.some(pattern => /^\s*(?:\*\s*)+(?:is|are|was|were)?\s*\*?\s*$/i.test(pattern)), card.id);
+  }
+});
+
 test('validator rejects duplicate Japanese and English phrases', () => {
   const units = structuredClone(UNITS.slice(0, 1));
   units[0].cards[1].ja = units[0].cards[0].ja;

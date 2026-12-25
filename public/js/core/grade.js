@@ -43,9 +43,11 @@ export function matchPatternPositions(text, pattern) {
 export function acceptedPatterns(card, unit) {
   const clean = value => String(value).replace(/[‘’]/g, "'").replace(/___|\.\.\./g, '*')
     .replace(/[^a-zA-Z0-9*' ]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
-  const candidates = [...(card.patterns ?? []), ...(unit.frames ?? []).map(frame => frame.en), ...(card.starters ?? [])]
-    .map(clean).filter(Boolean);
-  return [...new Set(candidates)].filter(pattern => pattern.split(/\s+/).filter(word => word !== '*' && word !== '*er').length >= 2);
+  const cardPatterns = (card.patterns ?? []).map(clean).filter(Boolean);
+  const derivedPatterns = [...(unit.frames ?? []).map(frame => frame.en), ...(card.starters ?? [])]
+    .map(clean).filter(Boolean)
+    .filter(pattern => pattern.split(/\s+/).filter(word => word !== '*' && word !== '*er').length >= 2);
+  return [...new Set([...cardPatterns, ...derivedPatterns])];
 }
 
 /** @param {string} target @param {string} heard @returns {{score:number,

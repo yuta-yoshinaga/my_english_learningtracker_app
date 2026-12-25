@@ -65,8 +65,49 @@ test('final recognition returns immediately and aborts if onend never arrives', 
   const handle = createRecognizer({ Recognition, ...time }).listen();
   instance.onresult({ results: [Object.assign([{ transcript: 'hello' }], { isFinal: true })] });
   assert.deepEqual(await handle.result, { ok: true, transcript: 'hello' });
+  assert.equal(time.count(), 1);
   time.run(1000);
   assert.equal(aborts, 1);
+});
+
+test('relisten cancels old final cleanup before it can abort the new instance', async () => {
+  const time = clock();
+  const instances = [];
+  class Recognition {
+    constructor() { instances.push(this); }
+    start() { this.started = true; }
+    stop() {}
+    abort() { this.aborts = (this.aborts || 0) + 1; }
+  }
+  const recognizer = createRecognizer({ Recognition, ...time });
+  const first = recognizer.listen();
+  instances[0].onresult({ results: [Object.assign([{ transcript: 'hello' }], { isFinal: true })] });
+  assert.deepEqual(await first.result, { ok: true, transcript: 'hello' });
+  assert.equal(time.count(), 1);
+  const second = recognizer.listen();
+  assert.equal(instances[0].aborts, 1);
+  assert.equal(instances[1].started, true);
+  instances[0].onend?.();
+  instances[0].onerror?.({ error: 'network' });
+  time.run(1000);
+  assert.equal(instances[1].aborts || 0, 0);
+  assert.equal(time.count(), 1);
+  second.abort();
+  assert.deepEqual(await second.result, { ok: false, reason: 'aborted' });
+  assert.equal(time.count(), 0);
+});
+
+test('stop fallback and all settling paths clear their session timers', async () => {
+  const time = clock();
+  let instance;
+  class Recognition { constructor() { instance = this; } start() {} stop() {} abort() {} }
+  const handle = createRecognizer({ Recognition, ...time }).listen();
+  handle.stop();
+  assert.equal(time.count(), 2);
+  time.run(1500);
+  assert.deepEqual(await handle.result, { ok: false, reason: 'no-speech' });
+  assert.equal(time.count(), 0);
+  void instance;
 });
 
 test('recognizer gives permission prompts 45 seconds and aborts watchdog paths', async () => {
