@@ -1,17 +1,128 @@
+/** Create a microphone recorder adapter that resolves stop after media flush. */
 export function createRecorder({ mediaDevices, MediaRecorder, URL, Blob }) {
-  let recorder = null, stream = null, chunks = [], url = null;
-  const stopTracks = () => { stream?.getTracks?.().forEach(track => track.stop()); stream = null; };
-  const stop = () => { if (recorder && recorder.state !== 'inactive') recorder.stop(); stopTracks(); };
-  const record = async () => {
-    stop(); if (url) URL.revokeObjectURL(url); url = null; chunks = [];
-    stream = await mediaDevices.getUserMedia({ audio: true });
-    const mimeType = ['audio/mp4', 'audio/webm'].find(type => MediaRecorder.isTypeSupported?.(type));
-    recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
-    recorder.ondataavailable = event => { if (event.data?.size) chunks.push(event.data); };
-    recorder.onstop = () => { stopTracks(); url = URL.createObjectURL(new Blob(chunks, { type: recorder.mimeType })); };
-    recorder.start(); return recorder;
+  let recorder = null;
+  let stream = null;
+  let chunks = [];
+  let objectUrl = null;
+  let generation = 0;
+  let pending = false;
+  let stopPromise = null;
+  let disposed = false;
+  const supported = Boolean(mediaDevices?.getUserMedia && typeof MediaRecorder === 'function' && URL && Blob);
+  const stopTracks = target => {
+    target?.getTracks?.().forEach(track => track.stop());
   };
-  const playback = () => url;
-  const dispose = () => { stop(); if (url) URL.revokeObjectURL(url); url = null; };
-  return { record, stop, playback, dispose };
+  const revokeUrl = () => {
+    if (objectUrl) {
+      URL.revokeObjectURL(objectUrl);
+      objectUrl = null;
+    }
+  };
+  const start = async () => {
+    if (!supported || disposed) {
+      return { ok: false, reason: disposed ? 'aborted' : 'failed' };
+    }
+    generation += 1;
+    const request = generation;
+    pending = true;
+    revokeUrl();
+    chunks = [];
+    if (recorder && recorder.state !== 'inactive') {
+      await stop();
+      if (disposed || request !== generation) {
+        return { ok: false, reason: 'aborted' };
+      }
+    }
+    let acquired;
+    try {
+      acquired = await mediaDevices.getUserMedia({ audio: true });
+    } catch (error) {
+      if (request === generation) {
+        pending = false;
+      }
+      if (request !== generation || disposed) {
+        return { ok: false, reason: 'aborted' };
+      }
+      if (error?.name === 'NotAllowedError') {
+        return { ok: false, reason: 'not-allowed' };
+      }
+      if (error?.name === 'NotFoundError') {
+        return { ok: false, reason: 'no-microphone' };
+      }
+      return { ok: false, reason: 'failed' };
+    }
+    if (request !== generation || disposed) {
+      stopTracks(acquired);
+      return { ok: false, reason: 'aborted' };
+    }
+    stream = acquired;
+    try {
+      const mimeType = ['audio/mp4', 'audio/webm'].find(type => MediaRecorder.isTypeSupported?.(type));
+      recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      recorder.ondataavailable = event => {
+        if (event.data?.size) {
+          chunks.push(event.data);
+        }
+      };
+      recorder.onstop = () => {
+        stopTracks(stream);
+        stream = null;
+        if (chunks.length && !disposed) {
+          objectUrl = URL.createObjectURL(new Blob(chunks, { type: recorder.mimeType }));
+        }
+        const resolveStop = stopPromise;
+        stopPromise = null;
+        if (resolveStop) {
+          resolveStop(objectUrl);
+        }
+      };
+      recorder.start();
+      pending = false;
+      return { ok: true };
+    } catch {
+      stopTracks(stream);
+      stream = null;
+      recorder = null;
+      pending = false;
+      return { ok: false, reason: 'failed' };
+    }
+  };
+  const stop = () => {
+    if (pending && !recorder) {
+      generation += 1;
+      pending = false;
+      return Promise.resolve(null);
+    }
+    if (!recorder || recorder.state === 'inactive') {
+      return Promise.resolve(objectUrl);
+    }
+    if (stopPromise) {
+      return new Promise(resolve => {
+        const previous = stopPromise;
+        stopPromise = url => { previous(url); resolve(url); };
+      });
+    }
+    const promise = new Promise(resolve => { stopPromise = resolve; });
+    try {
+      recorder.stop();
+    } catch {
+      stopPromise = null;
+      stopTracks(stream);
+      stream = null;
+      return Promise.resolve(null);
+    }
+    return promise;
+  };
+  const dispose = () => {
+    disposed = true;
+    if (pending && !recorder) {
+      generation += 1;
+      pending = false;
+    }
+    if (recorder && recorder.state !== 'inactive') {
+      void stop();
+    }
+    revokeUrl();
+  };
+  return { supported, start, stop, dispose };
 }

@@ -1,10 +1,87 @@
 import { createState, importState, exportState } from './core/progress.js';
-const KEY = 'english-tracker-state-v1', BACKUP = 'english-tracker-corrupt-backup-v1';
-export function createStore(storage = globalThis.localStorage, onWarning = () => {}) {
+
+const KEY = 'english-tracker-state-v1';
+const BACKUP = 'english-tracker-corrupt-backup-v1';
+const EXPORTED_AT = 'english-tracker-last-export-v1';
+const STORAGE_WARNING = '保存領域を利用できません。現在の変更はこの画面を閉じると失われる可能性があります。';
+
+/** Create a persistence adapter with guarded storage access. */
+export function createStore({ getStorage = () => globalThis.localStorage, onWarning = () => {} } = {}) {
   let memory = createState();
-  const read = key => { try { return storage?.getItem(key); } catch { onWarning('保存領域を利用できません。現在の変更はこの画面を閉じると失われる可能性があります。'); return null; } };
-  const saved = read(KEY);
-  if (saved !== null) { const parsed = importState(saved); if (parsed.ok) memory = parsed.state; else { try { storage?.setItem(BACKUP, saved); } catch {} onWarning('保存データが読めないため、新しい状態で始めます。壊れたデータはバックアップしました。'); } }
-  const save = state => { memory = state; try { storage?.setItem(KEY, exportState(state)); } catch { onWarning('保存領域を利用できません。現在の変更はこの画面を閉じると失われる可能性があります。'); } };
-  return { get: () => memory, save, replace(json) { const parsed = importState(json); if (!parsed.ok) return parsed; save(parsed.state); return parsed; }, export: () => exportState(memory) };
+  const storage = () => {
+    try {
+      return getStorage();
+    } catch {
+      onWarning(STORAGE_WARNING);
+      return null;
+    }
+  };
+  const initialStorage = storage();
+  let saved = null;
+  try {
+    saved = initialStorage?.getItem(KEY) ?? null;
+  } catch {
+    onWarning(STORAGE_WARNING);
+  }
+  if (saved !== null) {
+    const parsed = importState(saved);
+    if (parsed.ok) {
+      memory = clone(parsed.state);
+    } else {
+      let backedUp = false;
+      try {
+        initialStorage?.setItem(BACKUP, saved);
+        backedUp = Boolean(initialStorage);
+      } catch {}
+      onWarning(backedUp
+        ? '保存データが読めないため、新しい状態で始めます。壊れたデータをバックアップしました。'
+        : '保存データが読めないため、新しい状態で始めます。壊れたデータはバックアップできませんでした。');
+    }
+  }
+  const get = () => clone(memory);
+  const save = state => {
+    memory = clone(state);
+    try {
+      storage()?.setItem(KEY, exportState(memory));
+    } catch {
+      onWarning(STORAGE_WARNING);
+    }
+  };
+  const replace = json => {
+    const parsed = importState(json);
+    if (!parsed.ok) {
+      return parsed;
+    }
+    save(parsed.state);
+    return parsed;
+  };
+  const exportData = () => exportState(memory);
+  const markExported = milliseconds => {
+    if (!Number.isFinite(milliseconds)) {
+      return;
+    }
+    try {
+      storage()?.setItem(EXPORTED_AT, String(milliseconds));
+    } catch {
+      onWarning(STORAGE_WARNING);
+    }
+  };
+  const lastExportedAt = () => {
+    try {
+      const raw = storage()?.getItem(EXPORTED_AT);
+      if (raw === null || raw === undefined || raw === '') {
+        return null;
+      }
+      const value = Number(raw);
+      return Number.isFinite(value) ? value : null;
+    } catch {
+      onWarning(STORAGE_WARNING);
+      return null;
+    }
+  };
+  return { get, save, replace, export: exportData, markExported, lastExportedAt };
+}
+
+function clone(value) {
+  return JSON.parse(JSON.stringify(value));
 }

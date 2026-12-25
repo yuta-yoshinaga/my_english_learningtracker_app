@@ -1,4 +1,32 @@
+/** Create a card queue that tracks presentation identity and rating totals. */
 export function createSessionFlow(ids) {
-  let queue = [...ids], rated = false, again = new Set(), active = null;
-  return { next() { active = queue.shift() ?? null; rated = false; return active; }, rate(rating) { if (!active || rated || !['again','good','easy'].includes(rating)) return false; rated = true; if (rating === 'again' && !again.has(active)) { again.add(active); queue.push(active); } active = null; return true; }, finish() { return queue.length === 0 && active === null; }, pending() { return [...queue]; } };
+  const queue = [...ids];
+  const againQueued = new Set();
+  const counts = { again: 0, good: 0, easy: 0 };
+  const totalCards = ids.length;
+  let totalPresentations = 0;
+  let active = queue.shift() ?? null;
+  if (active !== null) {
+    totalPresentations = 1;
+  }
+  const current = () => active;
+  const rate = (rating, id) => {
+    if (active === null || id !== active || !Object.hasOwn(counts, rating)) {
+      return false;
+    }
+    counts[rating] += 1;
+    if (rating === 'again' && !againQueued.has(active)) {
+      againQueued.add(active);
+      queue.push(active);
+    }
+    active = queue.shift() ?? null;
+    if (active !== null) {
+      totalPresentations += 1;
+    }
+    return true;
+  };
+  const position = () => ({ index: active === null ? totalPresentations : totalPresentations, total: totalCards + againQueued.size });
+  const finished = () => active === null && queue.length === 0;
+  const results = () => ({ ...counts });
+  return { current, rate, position, finished, results };
 }

@@ -1,6 +1,166 @@
-import test from 'node:test'; import assert from 'node:assert/strict'; import {createRecognizer} from '../public/js/speech/recognizer.js'; import {createSpeaker} from '../public/js/speech/speaker.js'; import {createRecorder} from '../public/js/speech/recorder.js';
-function clock(){let id=0;const jobs=new Map();return {setTimeout(fn,ms){jobs.set(++id,{fn,ms});return id},clearTimeout(n){jobs.delete(n)},run(ms){for(const [n,j] of [...jobs])if(j.ms===ms){jobs.delete(n);j.fn();}}};}
-test('recognizer starts immediately, rebuilds results, settles once, and supports stop watchdog',async()=>{const time=clock();let made;class R{constructor(){made=this}start(){this.started=true}stop(){}abort(){this.aborted=true}}const api=createRecognizer({Recognition:R,...time});const h=api.listen();assert.equal(made.started,true);made.onresult({results:[Object.assign([{transcript:'hello'}],{isFinal:false})]});made.onresult({results:[Object.assign([{transcript:'hello'}],{isFinal:false}),Object.assign([{transcript:'world'}],{isFinal:false})]});h.stop();time.run(1500);assert.deepEqual(await h.result,{ok:true,transcript:'hello world'});made.onerror({error:'network'});assert.equal(api.supported,true);});
-test('recognizer maps errors and missing support',async()=>{class R{start(){this.onerror({error:'not-allowed'})}}const r=createRecognizer({Recognition:R,setTimeout:()=>1,clearTimeout(){}});assert.deepEqual(await r.listen().result,{ok:false,reason:'not-allowed'});assert.equal((await createRecognizer({}).listen().result).reason,'unsupported');});
-test('speaker holds utterance, selects voice, and cancels prior speech',()=>{let spoken,canceled=0;class U{constructor(text){this.text=text}}const synth={cancel(){canceled++},getVoices:()=>[{lang:'en-US'}],speak(u){spoken=u}};const sp=createSpeaker({synthesis:synth,Utterance:U,setTimeout:()=>1,clearTimeout(){}});sp.speak('hello');assert.equal(spoken.lang,'en-US');assert.equal(spoken.voice.lang,'en-US');sp.speak('again');assert.equal(canceled,2);});
-test('recorder chooses Safari mime, stops tracks, and revokes URL',async()=>{let stopped=0,revoked=0,opts;class MR{static isTypeSupported=t=>t==='audio/mp4';constructor(s,o){opts=o;this.state='inactive';this.mimeType=o.mimeType}start(){this.state='recording'}stop(){this.state='inactive';this.onstop?.()}}const rec=createRecorder({mediaDevices:{getUserMedia:async()=>({getTracks:()=>[{stop(){stopped++}}]})},MediaRecorder:MR,URL:{createObjectURL:()=> 'blob:x',revokeObjectURL(){revoked++}},Blob});await rec.record();rec.stop();assert.equal(opts.mimeType,'audio/mp4');assert.equal(stopped,1);assert.equal(rec.playback(),'blob:x');rec.dispose();assert.equal(revoked,1);});
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRecognizer } from '../public/js/speech/recognizer.js';
+import { createSpeaker } from '../public/js/speech/speaker.js';
+import { createRecorder } from '../public/js/speech/recorder.js';
+
+function clock() {
+  let nextId = 0;
+  const jobs = new Map();
+  return {
+    setTimeout(fn, ms) { const id = ++nextId; jobs.set(id, { fn, ms }); return id; },
+    clearTimeout(id) { jobs.delete(id); },
+    run(ms) { for (const [id, job] of [...jobs]) if (job.ms === ms) { jobs.delete(id); job.fn(); } },
+    count() { return jobs.size; },
+  };
+}
+
+test('recognizer watchdog counts any event as activity', async () => {
+  const time = clock();
+  let instance;
+  class Recognition { constructor() { instance = this; } start() {} abort() {} }
+  const handle = createRecognizer({ Recognition, ...time }).listen();
+  instance.onstart();
+  time.run(6000);
+  assert.equal(time.count(), 1);
+  instance.onerror({ error: 'network' });
+  assert.deepEqual(await handle.result, { ok: false, reason: 'network' });
+  assert.equal(instance.onresult, null);
+  assert.equal(time.count(), 0);
+});
+
+test('recognizer returns transcript at limit and on ordinary error', async () => {
+  const time = clock();
+  let instance;
+  class Recognition { constructor() { instance = this; } start() {} abort() {} }
+  const handle = createRecognizer({ Recognition, ...time }).listen();
+  instance.onresult({ results: [Object.assign([{ transcript: 'hello' }], { isFinal: false })] });
+  time.run(20000);
+  assert.deepEqual(await handle.result, { ok: true, transcript: 'hello' });
+  const secondTime = clock();
+  const second = createRecognizer({ Recognition, ...secondTime }).listen();
+  instance.onresult({ results: [Object.assign([{ transcript: 'world' }], { isFinal: false })] });
+  instance.onerror({ error: 'network' });
+  assert.deepEqual(await second.result, { ok: true, transcript: 'world' });
+  assert.equal(secondTime.count(), 0);
+});
+
+test('recognizer six second watchdog fires when no event arrives', async () => {
+  const time = clock();
+  let instance;
+  class Recognition { constructor() { instance = this; } start() {} abort() {} }
+  const handle = createRecognizer({ Recognition, ...time }).listen();
+  time.run(6000);
+  assert.deepEqual(await handle.result, { ok: false, reason: 'timeout' });
+  assert.equal(instance.onend, null);
+  assert.equal(time.count(), 0);
+});
+
+test('recognizer empty stop and empty final are no-speech; denied errors override transcript', async () => {
+  let instance;
+  class Recognition { constructor() { instance = this; } start() {} stop() {} abort() {} }
+  const handle = createRecognizer({ Recognition, ...clock() }).listen();
+  handle.stop();
+  instance.onend();
+  assert.deepEqual(await handle.result, { ok: false, reason: 'no-speech' });
+  const next = createRecognizer({ Recognition, ...clock() }).listen();
+  instance.onresult({ results: [Object.assign([{ transcript: '' }], { isFinal: true })] });
+  assert.deepEqual(await next.result, { ok: false, reason: 'no-speech' });
+  const last = createRecognizer({ Recognition, ...clock() }).listen();
+  instance.onresult({ results: [Object.assign([{ transcript: 'kept' }], { isFinal: false })] });
+  instance.onerror({ error: 'not-allowed' });
+  assert.deepEqual(await last.result, { ok: false, reason: 'not-allowed' });
+  const denied = createRecognizer({ Recognition, ...clock() }).listen();
+  instance.onresult({ results: [Object.assign([{ transcript: 'ignored' }], { isFinal: false })] });
+  instance.onerror({ error: 'service-not-allowed' });
+  assert.deepEqual(await denied.result, { ok: false, reason: 'service-not-allowed' });
+});
+
+test('recognizer start exceptions release handlers and timers', async () => {
+  const time = clock();
+  let instance;
+  class Recognition { constructor() { instance = this; } start() { throw Error('bad'); } abort() {} }
+  const handle = createRecognizer({ Recognition, ...time }).listen();
+  assert.deepEqual(await handle.result, { ok: false, reason: 'aborted' });
+  assert.equal(time.count(), 0);
+  assert.equal(instance.onstart, null);
+});
+
+test('speaker watchdog calls onEnd once, registers voice listener once, and contains unsupported/throwing speak', () => {
+  const time = clock();
+  const utterances = [];
+  let voiceAssignments = 0;
+  class Utterance { constructor(text) { this.text = text; utterances.push(this); } }
+  const synthesis = { getVoices: () => [], set onvoiceschanged(fn) { voiceAssignments++; this.listener = fn; }, cancel() {}, speak() {} };
+  const speaker = createSpeaker({ synthesis, Utterance, ...time });
+  let ended = 0;
+  assert.equal(speaker.speak('hello', { onEnd: () => ended++ }), true);
+  time.run(10000);
+  assert.equal(ended, 1);
+  speaker.speak('again');
+  assert.equal(voiceAssignments, 1);
+  utterances[1].onend();
+  assert.equal(ended, 1);
+  const unsupported = createSpeaker({});
+  assert.equal(unsupported.speak('x'), false);
+  const broken = createSpeaker({ synthesis: { cancel() {}, speak() { throw Error(); } }, Utterance, ...clock() });
+  assert.equal(broken.speak('x'), false);
+});
+
+test('recorder resolves after onstop, keeps tracks until flush, and revokes previous URLs', async () => {
+  let recorder;
+  let trackStops = 0;
+  let revoked = 0;
+  class MediaRecorder { static isTypeSupported() { return false; } constructor() { recorder = this; this.state = 'inactive'; } start() { this.state = 'recording'; } stop() { this.state = 'inactive'; } }
+  let urls = 0;
+  const api = createRecorder({ mediaDevices: { getUserMedia: async () => ({ getTracks: () => [{ stop() { trackStops++; } }] }) }, MediaRecorder, URL: { createObjectURL: () => `blob:${++urls}`, revokeObjectURL() { revoked++; } }, Blob });
+  assert.deepEqual(await api.start(), { ok: true });
+  let done = false;
+  const stopped = api.stop().then(url => { done = true; return url; });
+  assert.equal(done, false);
+  recorder.ondataavailable({ data: new Blob(['audio']) });
+  recorder.state = 'inactive';
+  recorder.onstop();
+  assert.equal(await stopped, 'blob:1');
+  assert.equal(trackStops, 1);
+  await api.start();
+  const secondStop = api.stop();
+  recorder.ondataavailable({ data: new Blob(['audio']) });
+  recorder.onstop();
+  await secondStop;
+  assert.equal(revoked, 1);
+  api.dispose();
+  assert.equal(revoked, 2);
+});
+
+test('recorder aborts pending permission and maps getUserMedia errors', async () => {
+  let resolveMedia;
+  let stops = 0;
+  class MediaRecorder { static isTypeSupported() { return false; } }
+  const api = createRecorder({ mediaDevices: { getUserMedia: () => new Promise(resolve => { resolveMedia = resolve; }) }, MediaRecorder, URL, Blob });
+  const starting = api.start();
+  api.dispose();
+  resolveMedia({ getTracks: () => [{ stop() { stops++; } }] });
+  assert.deepEqual(await starting, { ok: false, reason: 'aborted' });
+  assert.equal(stops, 1);
+  let resolveSecond;
+  let secondTrackStops = 0;
+  const waiting = createRecorder({ mediaDevices: { getUserMedia: () => new Promise(resolve => { resolveSecond = resolve; }) }, MediaRecorder, URL, Blob });
+  const waitingStart = waiting.start();
+  await waiting.stop();
+  resolveSecond({ getTracks: () => [{ stop() { secondTrackStops++; } }] });
+  assert.deepEqual(await waitingStart, { ok: false, reason: 'aborted' });
+  assert.equal(secondTrackStops, 1);
+  for (const [name, reason] of [['NotAllowedError', 'not-allowed'], ['NotFoundError', 'no-microphone'], ['OtherError', 'failed']]) {
+    const failed = createRecorder({ mediaDevices: { getUserMedia: async () => { throw Object.assign(Error(), { name }); } }, MediaRecorder, URL, Blob });
+    assert.deepEqual(await failed.start(), { ok: false, reason });
+  }
+});
+
+test('recorder stops tracks when constructor throws', async () => {
+  let stopped = 0;
+  class BrokenRecorder { static isTypeSupported() { return false; } constructor() { throw Error(); } }
+  const api = createRecorder({ mediaDevices: { getUserMedia: async () => ({ getTracks: () => [{ stop() { stopped++; } }] }) }, MediaRecorder: BrokenRecorder, URL, Blob });
+  assert.deepEqual(await api.start(), { ok: false, reason: 'failed' });
+  assert.equal(stopped, 1);
+});
