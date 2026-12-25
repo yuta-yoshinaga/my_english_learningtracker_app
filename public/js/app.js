@@ -1,6 +1,7 @@
 import { ALL_CARDS, UNITS, findCard } from './content/index.js';
 import { localDay, review } from './core/progress.js';
 import { createSessionFlow, readSessionSnapshot, writeSessionSnapshot } from './core/session-flow.js';
+import { createAudioReset } from './core/audio-reset.js';
 import { createStore } from './store.js';
 import { createRecognizer } from './speech/recognizer.js';
 import { exportSpeechEvents, recordSpeechEvent, restoreSpeechEvents } from './speech/diagnostics.js';
@@ -22,6 +23,11 @@ let renderedState = '';
 let renderedDay = '';
 let storageWarningVisible = false;
 let refreshing = false;
+let audioUsedThisPage = false;
+const audioAttemptsWithResults = new Set();
+let resetStorage;
+try { resetStorage = globalThis.sessionStorage; } catch {}
+const audioReset = createAudioReset({ storage: resetStorage });
 const store = createStore({ getStorage: () => globalThis.localStorage, onWarning: showNotice,
   onRecovery: () => { storageWarningVisible = false; } });
 const speaker = createSpeaker({ synthesis: globalThis.speechSynthesis,
@@ -29,7 +35,8 @@ const speaker = createSpeaker({ synthesis: globalThis.speechSynthesis,
 const recognizer = createRecognizer({ Recognition: globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition,
   isBusy: () => recorder.isBusy(),
   setTimeout, clearTimeout });
-const recorder = createRecorder({ mediaDevices: navigator.mediaDevices, MediaRecorder: globalThis.MediaRecorder, URL, Blob });
+const recorder = createRecorder({ mediaDevices: navigator.mediaDevices,
+  MediaRecorder: globalThis.MediaRecorder, URL, Blob });
 const playback = createSpeechPlayback({ speaker, stopCapture: () => activeSpeechPanel?.cancelCapture() });
 
 function showNotice(message) {
@@ -59,10 +66,18 @@ function show(screen) {
 function rate(rating) {
   if (!flow || !activeCard || !flow.rate(rating, activeCard.id)) return;
   sessionResults = flow.results();
-  store.update(latest => review(latest, activeCard.id, rating, { now: new Date(), spoken }));
+  const savedProgress = store.update(latest => review(latest, activeCard.id, rating, { now: new Date(), spoken }));
   spoken = false;
   if (flow.finished()) return go('/result');
   activeCard = findCard(flow.current());
+  if (savedProgress && audioReset.shouldReloadAfterRating(audioUsedThisPage)) {
+    const savedSnapshot = writeSessionSnapshot(flow, undefined, exportSpeechEvents());
+    if (savedSnapshot) {
+      audioReset.resetStarted(true);
+      location.reload();
+      return;
+    }
+  }
   renderCard();
 }
 function start(ids) {
@@ -79,8 +94,9 @@ function resetAudio() {
   const saved = writeSessionSnapshot(flow, undefined, exportSpeechEvents());
   if (!saved) {
     showNotice('セッションを保存できませんでした。ページを再読み込みすると練習の続きは復元されません。');
-    try { globalThis.alert('セッションを保存できませんでした。再読み込み後はホームに戻ります。'); } catch {}
+    return;
   }
+  audioReset.resetStarted(false);
   location.reload();
 }
 const screens = createAppScreens({ store, show, showNotice, go,
@@ -90,6 +106,19 @@ function renderCard() {
   spoken = false;
   const screen = createSessionCard({ card: activeCard, state: store.get(), position: flow.position(), speaker, playback,
     recognizer, recorder, onClose: () => go('/'), onRate: rate, onReset: resetAudio,
+    onAudioUsed: () => { audioUsedThisPage = true; },
+    canReset: () => audioReset.canOfferReset(),
+    onSpeechEvent: (name, detail) => {
+      if (name === 'tap') audioAttemptsWithResults.clear();
+      if (name === 'result') {
+        const attempt = detail.attempt ?? 0;
+        if (!audioAttemptsWithResults.has(attempt)) {
+          audioAttemptsWithResults.add(attempt);
+          audioReset.result();
+        }
+      }
+      if (name === 'deaf') audioReset.deaf();
+    },
     onSpoken: () => { spoken = true; }
   });
   show(screen);
@@ -145,7 +174,7 @@ if (location.hash === '#/session') {
     sessionResults = flow.results();
     activeCard = findCard(flow.current());
     restoreSpeechEvents(restored.events);
-    showNotice('音声を立て直しました。「話す」を押してください。');
+    if (!audioReset.state().automatic) showNotice('音声を立て直しました。「話す」を押してください。');
   } else {
     location.hash = '#/';
   }

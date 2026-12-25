@@ -13,7 +13,11 @@ export function createSession({ position, onClose, onRate }) {
   view.heading.remove();
   const header = node('header');
   header.className = 'session-header';
-  const progress = node('progress', undefined, { max: position.total || 1, value: position.index || 0, 'aria-label': 'セッションの進み具合' });
+  const progress = node('progress', undefined, {
+    max: position.total || 1,
+    value: position.index || 0,
+    'aria-label': 'セッションの進み具合'
+  });
   header.append(button('やめる', onClose, 'text-button'), progress, node('span', `${position.index} / ${position.total}`));
   view.header.replaceWith(header);
   view.bottom.replaceWith(node('nav'));
@@ -27,7 +31,8 @@ export function createSession({ position, onClose, onRate }) {
       row.className = 'rating-row';
       for (const [rating, label] of [['again', 'まだ'], ['good', 'できた'], ['easy', '余裕']]) {
         const control = button('', () => onRate(rating), 'rating-button');
-        control.append(node('strong', label), node('small', nextIntervalCaption(rating, cardState, localDay(new Date()))));
+        control.append(node('strong', label), node('small',
+          nextIntervalCaption(rating, cardState, localDay(new Date()))));
         row.append(control);
       }
       return row;
@@ -37,11 +42,12 @@ export function createSession({ position, onClose, onRate }) {
 }
 
 export function createSessionCard({ card, state, position, speaker,
-  playback, recognizer, recorder, onClose, onRate, onSpoken, onReset }) {
+  playback, recognizer, recorder, onClose, onRate, onSpoken, onReset, onSpeechEvent, onAudioUsed, canReset }) {
   const wrapper = createSession({ position, onClose, onRate });
   let cardView;
   const rateRow = () => wrapper.ratings(state.cards[card.id] ?? null);
-  const speechPanel = createSpeechPanel({ speaker, playback, recognizer, recorder, onReset, rate: state.settings.rate,
+  const speechPanel = createSpeechPanel({ speaker, playback, recognizer, recorder, onReset, onSpeechEvent,
+    onAudioUsed, canReset, rate: state.settings.rate,
     text: card.kind === 'phrase' ? card.en : card.questionEn, showSample: card.kind === 'phrase',
     recommendTypingOnly: card.kind === 'talk',
     onTranscript: transcript => { onSpoken(); cardView.setTranscript(transcript); },

@@ -5,8 +5,7 @@ export function createRecorder({
   mediaDevices,
   MediaRecorder,
   URL,
-  Blob,
-  audioSession = globalThis.navigator?.audioSession
+  Blob
 }) {
   let recorder = null;
   let stream = null;
@@ -17,20 +16,34 @@ export function createRecorder({
   let disposed = false;
   let releasePromise = null;
   let captureBusy = false;
+  let unexpectedStop = () => {};
+  const releasedRecorders = new WeakSet();
   const supported = Boolean(mediaDevices?.getUserMedia && typeof MediaRecorder === 'function' && URL && Blob);
   const stopTracks = target => {
     target?.getTracks?.().forEach(track => {
       try { track.stop(); } catch {}
     });
   };
-  const releaseAudioSession = () => {
-    try { if (audioSession && 'type' in audioSession) audioSession.type = 'auto'; } catch {}
-  };
   const revokeUrl = () => {
     if (objectUrl) {
       URL.revokeObjectURL(objectUrl);
       objectUrl = null;
     }
+  };
+  const release = (recording, target, reason = '') => {
+    if (releasedRecorders.has(recording)) return objectUrl;
+    releasedRecorders.add(recording);
+    if (reason === 'fallback') recordSpeechEvent('recorder fallback', {});
+    stopTracks(target);
+    if (stream === target) stream = null;
+    const bytes = chunks.reduce((sum, chunk) => sum + chunk.size, 0);
+    const actualType = chunks.find(chunk => chunk.type)?.type || recording.mimeType || '';
+    const url = chunks.length && !disposed ? URL.createObjectURL(new Blob(chunks, { type: actualType })) : null;
+    if (url) objectUrl = url;
+    recordSpeechEvent('tracks released', {});
+    recordSpeechEvent('recorder result', { chunks: chunks.length, bytes, mimeType: actualType });
+    captureBusy = false;
+    return url;
   };
   const start = async () => {
     if (!supported || disposed) return { ok: false, reason: disposed ? 'aborted' : 'failed' };
@@ -64,24 +77,10 @@ export function createRecorder({
       const recording = mimeType ? new MediaRecorder(acquired, { mimeType }) : new MediaRecorder(acquired);
       recorder = recording;
       chunks = [];
-      let released = false;
+      let stopping = false;
       captureBusy = true;
       const complete = () => {
-        if (released) return;
-        released = true;
-        stopTracks(acquired);
-        if (stream === acquired) stream = null;
-        releaseAudioSession();
-        const bytes = chunks.reduce((sum, chunk) => sum + chunk.size, 0);
-        const actualType = chunks.find(chunk => chunk.type)?.type || recording.mimeType || '';
-        let url = null;
-        if (chunks.length && !disposed) {
-          url = URL.createObjectURL(new Blob(chunks, { type: actualType }));
-          objectUrl = url;
-        }
-        recordSpeechEvent('tracks released', {});
-        recordSpeechEvent('recorder result', { chunks: chunks.length, bytes, mimeType: actualType });
-        captureBusy = false;
+        return release(recording, acquired);
       };
       recording.ondataavailable = event => {
         if (event.data?.size) {
@@ -90,13 +89,16 @@ export function createRecorder({
         }
       };
       recording.onstop = () => {
-        if (released) return;
         recordSpeechEvent('recorder onstop', {});
-        complete();
+        const url = complete();
+        if (!stopping) unexpectedStop(url);
       };
       recording.onerror = event => {
         recordSpeechEvent('recorder error', { name: event?.error?.name || event?.name || 'unknown' });
-        void stop();
+        if (!stopping) {
+          stopping = true;
+          void stop().then(url => unexpectedStop(url));
+        }
       };
       recording.start(250);
       recordSpeechEvent('recorder start', { mimeType: recording.mimeType || '' });
@@ -109,7 +111,6 @@ export function createRecorder({
       recorder = null;
       captureBusy = false;
       pending = false;
-      releaseAudioSession();
       return { ok: false, reason: 'failed' };
     }
   };
@@ -119,30 +120,20 @@ export function createRecorder({
       pending = false;
       if (stream) stopTracks(stream);
       stream = null;
-      releaseAudioSession();
       return Promise.resolve(null);
     }
     const recording = recorder;
     if (!recording || (!captureBusy && !pending)) return releasePromise || Promise.resolve(objectUrl);
     if (releasePromise) return releasePromise;
+    try { recording.__englishTrackerStopping = true; } catch {}
     let resolveStop;
-    let finished = false;
     const stopped = new Promise(resolve => { resolveStop = resolve; });
     releasePromise = stopped;
+    let finished = false;
     const finish = reason => {
       if (finished) return;
       finished = true;
-      if (reason === 'fallback') recordSpeechEvent('recorder fallback', {});
-      stopTracks(stream);
-      stream = null;
-      releaseAudioSession();
-      const bytes = chunks.reduce((sum, chunk) => sum + chunk.size, 0);
-      const actualType = chunks.find(chunk => chunk.type)?.type || recording.mimeType || '';
-      const url = chunks.length && !disposed ? URL.createObjectURL(new Blob(chunks, { type: actualType })) : null;
-      if (url) objectUrl = url;
-      recordSpeechEvent('tracks released', {});
-      recordSpeechEvent('recorder result', { chunks: chunks.length, bytes, mimeType: actualType });
-      captureBusy = false;
+      const url = release(recording, stream, reason);
       resolveStop(url);
       if (releasePromise === stopped) releasePromise = null;
     };
@@ -165,8 +156,9 @@ export function createRecorder({
   const dispose = () => {
     disposed = true;
     if (pending || captureBusy) void stop();
-    else if (stream) { stopTracks(stream); stream = null; releaseAudioSession(); }
+    else if (stream) { stopTracks(stream); stream = null; }
     revokeUrl();
   };
-  return { supported, start, stop, dispose, isBusy: () => pending || captureBusy || Boolean(releasePromise) };
+  return { supported, start, stop, dispose, isBusy: () => pending || captureBusy || Boolean(releasePromise),
+    setOnUnexpectedStop(callback) { unexpectedStop = typeof callback === 'function' ? callback : () => {}; } };
 }

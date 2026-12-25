@@ -43,17 +43,39 @@ test('fatal recognition errors do not retry before onstart', async () => {
   assert.equal(time.count(), 0);
 });
 
-test('final recognition returns immediately and aborts if onend never arrives', async () => {
+test('final recognition returns without stopping and aborts only after the onend grace period', async () => {
   const time = clock();
   let instance;
   let aborts = 0;
-  class Recognition { constructor() { instance = this; } start() {} stop() {} abort() { aborts++; } }
+  let stops = 0;
+  class Recognition { constructor() { instance = this; } start() {} stop() { stops++; } abort() { aborts++; } }
   const handle = createRecognizer({ Recognition, ...time }).listen();
   instance.onresult({ results: [Object.assign([{ transcript: 'hello' }], { isFinal: true })] });
   assert.deepEqual(await handle.result, { ok: true, transcript: 'hello' });
   assert.equal(time.count(), 1);
-  time.run(1000);
+  time.run(3000);
   assert.equal(aborts, 1);
+  assert.equal(stops, 0);
+});
+
+test('interim silence settles after four seconds and the total cap remains twenty seconds', async () => {
+  const time = clock();
+  let instance;
+  let aborts = 0;
+  class Recognition { constructor() { instance = this; } start() {} abort() { aborts++; } }
+  const handle = createRecognizer({ Recognition, ...time }).listen();
+  instance.onstart();
+  instance.onresult({ results: [Object.assign([{ transcript: 'interim' }], { isFinal: false })] });
+  time.run(4000);
+  assert.deepEqual(await handle.result, { ok: true, transcript: 'interim' });
+  assert.equal(aborts, 1);
+
+  const totalTime = clock();
+  const second = createRecognizer({ Recognition, ...totalTime }).listen();
+  instance.onstart();
+  instance.onresult({ results: [Object.assign([{ transcript: 'still speaking' }], { isFinal: false })] });
+  totalTime.run(20000);
+  assert.deepEqual(await second.result, { ok: true, transcript: 'still speaking' });
 });
 
 test('relisten cancels old final cleanup before it can abort the new instance', async () => {
@@ -103,7 +125,9 @@ test('speaker uses only a default en-US voice', () => {
   const voices = [{ lang: 'en-US', default: false }, { lang: 'en-US', default: true }];
   let utterance;
   class Utterance { constructor() { utterance = this; } }
-  createSpeaker({ synthesis: { getVoices: () => voices, speak() {}, cancel() {} }, Utterance, ...clock() }).speak('hello');
+  const speaker = createSpeaker({ synthesis: { getVoices: () => voices, speak() {}, cancel() {} },
+    Utterance, ...clock() });
+  speaker.speak('hello');
   assert.equal(utterance.voice, voices[1]);
 });
 
@@ -155,7 +179,12 @@ test('speaker watchdog calls onEnd once and contains unsupported/throwing speak'
   const utterances = [];
   let voiceAssignments = 0;
   class Utterance { constructor(text) { this.text = text; utterances.push(this); } }
-  const synthesis = { getVoices: () => [], set onvoiceschanged(fn) { voiceAssignments++; this.listener = fn; }, cancel() {}, speak() {} };
+  const synthesis = {
+    getVoices: () => [],
+    set onvoiceschanged(fn) { voiceAssignments++; this.listener = fn; },
+    cancel() {},
+    speak() {}
+  };
   const speaker = createSpeaker({ synthesis, Utterance, ...time });
   let ended = 0;
   assert.equal(speaker.speak('hello', { onEnd: () => ended++ }), true);
@@ -185,9 +214,19 @@ test('recorder resolves after onstop, keeps tracks until flush, and revokes prev
   let recorder;
   let trackStops = 0;
   let revoked = 0;
-  class MediaRecorder { static isTypeSupported() { return false; } constructor() { recorder = this; this.state = 'inactive'; } start() { this.state = 'recording'; } stop() { this.state = 'inactive'; } }
+  class MediaRecorder {
+    static isTypeSupported() { return false; }
+    constructor() { recorder = this; this.state = 'inactive'; }
+    start() { this.state = 'recording'; }
+    stop() { this.state = 'inactive'; }
+  }
   let urls = 0;
-  const api = createRecorder({ mediaDevices: { getUserMedia: async () => ({ getTracks: () => [{ stop() { trackStops++; } }] }) }, MediaRecorder, URL: { createObjectURL: () => `blob:${++urls}`, revokeObjectURL() { revoked++; } }, Blob });
+  const api = createRecorder({
+    mediaDevices: { getUserMedia: async () => ({ getTracks: () => [{ stop() { trackStops++; } }] }) },
+    MediaRecorder,
+    URL: { createObjectURL: () => `blob:${++urls}`, revokeObjectURL() { revoked++; } },
+    Blob
+  });
   assert.deepEqual(await api.start(), { ok: true });
   let done = false;
   const stopped = api.stop().then(url => { done = true; return url; });
@@ -211,7 +250,10 @@ test('recorder aborts pending permission and maps getUserMedia errors', async ()
   let resolveMedia;
   let stops = 0;
   class MediaRecorder { static isTypeSupported() { return false; } }
-  const api = createRecorder({ mediaDevices: { getUserMedia: () => new Promise(resolve => { resolveMedia = resolve; }) }, MediaRecorder, URL, Blob });
+  const api = createRecorder({
+    mediaDevices: { getUserMedia: () => new Promise(resolve => { resolveMedia = resolve; }) },
+    MediaRecorder, URL, Blob
+  });
   const starting = api.start();
   api.dispose();
   resolveMedia({ getTracks: () => [{ stop() { stops++; } }] });
@@ -219,14 +261,21 @@ test('recorder aborts pending permission and maps getUserMedia errors', async ()
   assert.equal(stops, 1);
   let resolveSecond;
   let secondTrackStops = 0;
-  const waiting = createRecorder({ mediaDevices: { getUserMedia: () => new Promise(resolve => { resolveSecond = resolve; }) }, MediaRecorder, URL, Blob });
+  const waiting = createRecorder({
+    mediaDevices: { getUserMedia: () => new Promise(resolve => { resolveSecond = resolve; }) },
+    MediaRecorder, URL, Blob
+  });
   const waitingStart = waiting.start();
   await waiting.stop();
   resolveSecond({ getTracks: () => [{ stop() { secondTrackStops++; } }] });
   assert.deepEqual(await waitingStart, { ok: false, reason: 'aborted' });
   assert.equal(secondTrackStops, 1);
-  for (const [name, reason] of [['NotAllowedError', 'not-allowed'], ['NotFoundError', 'no-microphone'], ['OtherError', 'failed']]) {
-    const failed = createRecorder({ mediaDevices: { getUserMedia: async () => { throw Object.assign(Error(), { name }); } }, MediaRecorder, URL, Blob });
+  const failures = [['NotAllowedError', 'not-allowed'], ['NotFoundError', 'no-microphone'], ['OtherError', 'failed']];
+  for (const [name, reason] of failures) {
+    const failed = createRecorder({
+      mediaDevices: { getUserMedia: async () => { throw Object.assign(Error(), { name }); } },
+      MediaRecorder, URL, Blob
+    });
     assert.deepEqual(await failed.start(), { ok: false, reason });
   }
 });
@@ -294,7 +343,10 @@ test('late stop from an older recording cannot stop a newer stream', async () =>
 test('recorder stops tracks when constructor throws', async () => {
   let stopped = 0;
   class BrokenRecorder { static isTypeSupported() { return false; } constructor() { throw Error(); } }
-  const api = createRecorder({ mediaDevices: { getUserMedia: async () => ({ getTracks: () => [{ stop() { stopped++; } }] }) }, MediaRecorder: BrokenRecorder, URL, Blob });
+  const api = createRecorder({
+    mediaDevices: { getUserMedia: async () => ({ getTracks: () => [{ stop() { stopped++; } }] }) },
+    MediaRecorder: BrokenRecorder, URL, Blob
+  });
   assert.deepEqual(await api.start(), { ok: false, reason: 'failed' });
   assert.equal(stopped, 1);
 });
@@ -314,7 +366,7 @@ test('every emitted speech and recorder reason has a message and user abort is s
 });
 
 
-test('no-result reports immediately without creating a retry instance', async () => {
+test('timeout reports after the twenty second cap without creating a retry instance', async () => {
   const time = clock();
   const instances = [];
   class Recognition {
@@ -324,8 +376,8 @@ test('no-result reports immediately without creating a retry instance', async ()
   }
   const handle = createRecognizer({ Recognition, ...time }).listen();
   instances[0].onstart();
-  time.run(6000);
-  assert.deepEqual(await handle.result, { ok: false, reason: 'no-result' });
+  time.run(20000);
+  assert.deepEqual(await handle.result, { ok: false, reason: 'timeout' });
   assert.equal(instances.length, 1);
 });
 

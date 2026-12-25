@@ -3,6 +3,7 @@ import { recordSpeechEvent } from '../speech/diagnostics.js';
 /** Coordinate speech capture without depending on the DOM. */
 export function createSpeechController({ recognizer, recorder, speaker, onMode = () => {},
   onTranscript = () => {}, onRecorded = () => {}, onError = () => {},
+  onSpeechEvent = () => {}, onAudioUsed = () => {},
   setTimeout: later = globalThis.setTimeout, clearTimeout: clear = globalThis.clearTimeout,
   playbackActive = () => false, onStopPlayback = () => {} }) {
   let mode = 'idle';
@@ -27,6 +28,7 @@ export function createSpeechController({ recognizer, recorder, speaker, onMode =
 
   const listen = () => {
     if (disposed || mode === 'starting' || mode === 'recording') return;
+    onAudioUsed();
     if (mode === 'listening') {
       if (waitTimer !== null) { transition('idle', { message: '' }); return; }
       // stop() keeps what was already said; abort() would throw it away.
@@ -42,6 +44,7 @@ export function createSpeechController({ recognizer, recorder, speaker, onMode =
       const handle = recognizer.listen({ onInterim: text => {
       if (!disposed && token === attempt && mode === 'listening') onMode(mode, `認識中: ${text}`);
       }, onEvent: (name, detail) => {
+        onSpeechEvent(name, detail);
         if (disposed || token !== attempt || mode !== 'listening') return;
         if (detail.attempt && detail.attempt < latestSpeechAttempt) return;
         if (detail.attempt) latestSpeechAttempt = detail.attempt;
@@ -54,6 +57,7 @@ export function createSpeechController({ recognizer, recorder, speaker, onMode =
       handle.result.then(result => {
       if (disposed || token !== attempt || mode !== 'listening') return;
       recognition = null;
+      if (!result.ok) onSpeechEvent('deaf', { reason: result.reason });
       mode = 'idle';
       onMode(mode, result.ok ? '' : result.reason);
       if (result.ok) onTranscript(result.transcript);
@@ -79,7 +83,15 @@ export function createSpeechController({ recognizer, recorder, speaker, onMode =
       transition('idle');
       return;
     }
+    onAudioUsed();
     const attempt = transition('starting');
+    let recordingAttempt = attempt;
+    recorder.setOnUnexpectedStop?.(url => {
+      if (disposed || token !== recordingAttempt || mode !== 'recording') return;
+      transition('idle', { message: url ? '録音しました。「自分の声を聞く」で確認できます。' : 'no-data',
+        stopRecorder: false, stopSpeaker: false });
+      if (url) onRecorded(url);
+    });
     const started = await recorder.start();
     if (disposed || token !== attempt || mode !== 'starting') {
       return;
@@ -89,6 +101,7 @@ export function createSpeechController({ recognizer, recorder, speaker, onMode =
       return;
     }
     transition('recording', { message: '録音中です。', stopRecorder: false, stopSpeaker: false });
+    recordingAttempt = token;
   };
 
   const finishRecording = async () => {

@@ -29,6 +29,7 @@ export function createSessionFlow(ids, restored = null) {
   const results = () => ({ ...counts, uniqueCards: ratedCards.size });
   const snapshot = (now = Date.now()) => ({
     createdAt: now,
+    ids: [...ids],
     active,
     queue: [...queue],
     againQueued: [...againQueued],
@@ -42,29 +43,35 @@ export function createSessionFlow(ids, restored = null) {
 export function restoreSessionFlow(snapshot, ids, now = Date.now()) {
   if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) return null;
   const known = new Set(ids);
-  const validId = id => typeof id === 'string' && known.has(id);
+  const sessionIds = snapshot.ids;
+  const validSessionIds = Array.isArray(sessionIds) && sessionIds.length >= 1 && sessionIds.length <= 60
+    && new Set(sessionIds).size === sessionIds.length
+    && sessionIds.every(id => typeof id === 'string' && known.has(id));
+  if (!validSessionIds) return null;
+  const sessionSet = new Set(sessionIds);
+  const validId = id => typeof id === 'string' && sessionSet.has(id);
   const arrays = ['queue', 'againQueued', 'ratedCards'];
   if (!Number.isFinite(snapshot.createdAt) || now - snapshot.createdAt < 0
     || now - snapshot.createdAt > SNAPSHOT_MAX_AGE || !validId(snapshot.active)) return null;
   for (const key of arrays) {
-    if (!Array.isArray(snapshot[key]) || snapshot[key].length > ids.length
+    if (!Array.isArray(snapshot[key]) || snapshot[key].length > sessionIds.length
       || !snapshot[key].every(validId) || new Set(snapshot[key]).size !== snapshot[key].length) return null;
   }
   const remaining = [snapshot.active, ...snapshot.queue];
   if (new Set(remaining).size !== remaining.length || snapshot.queue.includes(snapshot.active)
-    || new Set([...snapshot.ratedCards, ...remaining]).size !== ids.length
-    || !ids.every(id => snapshot.ratedCards.includes(id) || remaining.includes(id))
+    || new Set([...snapshot.ratedCards, ...remaining]).size !== sessionIds.length
+      || !sessionIds.every(id => snapshot.ratedCards.includes(id) || remaining.includes(id))
     || !snapshot.againQueued.every(id => snapshot.queue.includes(id) || id === snapshot.active
     || snapshot.ratedCards.includes(id))) return null;
   const counts = snapshot.counts;
   if (!counts || typeof counts !== 'object' || Object.keys(counts).some(key => !['again', 'good', 'easy'].includes(key))
     || !['again', 'good', 'easy'].every(key => Number.isSafeInteger(counts[key]) && counts[key] >= 0
-    && counts[key] <= ids.length * 2)) return null;
+    && counts[key] <= sessionIds.length * 2)) return null;
   const ratingTotal = counts.again + counts.good + counts.easy;
   if (!Number.isSafeInteger(snapshot.totalPresentations) || snapshot.totalPresentations < 1
-    || snapshot.totalPresentations > ids.length * 2 || snapshot.ratedCards.length > ids.length
+    || snapshot.totalPresentations > sessionIds.length * 2 || snapshot.ratedCards.length > sessionIds.length
     || ratingTotal > snapshot.totalPresentations) return null;
-  return createSessionFlow(ids, snapshot);
+  return createSessionFlow(sessionIds, snapshot);
 }
 
 export function readSessionSnapshot(storage, ids, now = Date.now()) {

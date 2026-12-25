@@ -70,7 +70,7 @@ export function createRecognizer({
       closingTimer = later(() => {
         clearClosing();
         try { instance.abort(); } catch {}
-      }, 1000);
+      }, 3000);
       instance.onend = clearClosing;
     };
     const finishTranscript = instance => {
@@ -103,11 +103,14 @@ export function createRecognizer({
       let speechStarted = false;
       let startedAt = 0;
       let resultTimer = null;
+      let totalTimer = null;
       let startupTimer = null;
       const clearAttemptTimers = () => {
         clearTimer(resultTimer);
+        clearTimer(totalTimer);
         clearTimer(startupTimer);
         resultTimer = null;
+        totalTimer = null;
         startupTimer = null;
       };
       const markStarted = name => {
@@ -119,27 +122,17 @@ export function createRecognizer({
           startupTimer = null;
           emit(name, { attempt });
           speechStarted = name === 'onspeechstart';
-          resultTimer = schedule(() => {
-            emit('timeout', { reason: 'no-result' });
+          totalTimer = schedule(() => {
+            emit('timeout', { reason: 'timeout' });
             detach(instance);
             active = null;
             try { instance.abort(); } catch {}
-            settle({ ok: false, reason: 'no-result' });
-          }, speechStarted ? 12000 : 6000);
+            settle(transcript ? { ok: true, transcript } : { ok: false, reason: 'timeout' });
+          }, 20000);
           return;
         }
         emit(name, { attempt });
-        if (name === 'onspeechstart' && !speechStarted) {
-          speechStarted = true;
-          clearTimer(resultTimer);
-          resultTimer = schedule(() => {
-            emit('timeout', { reason: 'no-result' });
-            detach(instance);
-            active = null;
-            try { instance.abort(); } catch {}
-            settle({ ok: false, reason: 'no-result' });
-          }, 12000);
-        }
+        if (name === 'onspeechstart') speechStarted = true;
       };
       instance.onstart = () => markStarted('onstart');
       instance.onaudiostart = () => markStarted('onaudiostart');
@@ -150,13 +143,20 @@ export function createRecognizer({
         sawResult = true;
         setStoredSuccess();
         clearTimer(resultTimer);
-        resultTimer = null;
         const rows = Array.from(event.results || []);
         transcript = rows.map(row => row[0]?.transcript || '').join(' ').trim() || transcript;
         emit('result', { characters: transcript.length, isFinal: rows.some(row => row.isFinal) });
         onInterim(transcript);
+        if (!rows.some(row => row.isFinal)) {
+          resultTimer = schedule(() => {
+            emit('timeout', { reason: 'no-result' });
+            detach(instance);
+            active = null;
+            try { instance.abort(); } catch {}
+            settle(transcript ? { ok: true, transcript } : { ok: false, reason: 'no-result' });
+          }, 4000);
+        }
         if (rows.some(row => row.isFinal)) {
-          try { instance.stop(); } catch {}
           finishTranscript(instance);
         }
       };

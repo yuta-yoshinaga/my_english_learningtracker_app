@@ -17,7 +17,11 @@ function harness() {
     stop() { this.state = 'inactive'; this.onstop?.(); }
   }
   const recorder = createRecorder({
-    mediaDevices: { getUserMedia: () => { const request = deferred(); requests.push(request); return request.promise; } },
+    mediaDevices: { getUserMedia: () => {
+      const request = deferred();
+      requests.push(request);
+      return request.promise;
+    } },
     MediaRecorder: FakeMediaRecorder,
     URL: { createObjectURL: () => 'blob:test', revokeObjectURL() {} }, Blob
   });
@@ -29,7 +33,8 @@ function harness() {
 }
 
 for (const oldFirst of [true, false]) {
-  test(`stale microphone stream is released (${oldFirst ? 'old permission first' : 'new permission first'})`, async () => {
+  const order = oldFirst ? 'old permission first' : 'new permission first';
+  test(`stale microphone stream is released (${order})`, async () => {
     const app = harness();
     const firstStart = app.recorder.start();
     await app.recorder.stop();
@@ -60,7 +65,13 @@ test('recorder prefers mp4 and uses the chunk MIME type for the Blob', async () 
   const created = [];
   class FakeMediaRecorder {
     static isTypeSupported(type) { return type === 'audio/mp4' || type === 'audio/webm'; }
-    constructor(stream, options) { this.stream = stream; this.options = options; this.mimeType = options?.mimeType || 'audio/webm'; this.state = 'inactive'; recording = this; }
+    constructor(stream, options) {
+      this.stream = stream;
+      this.options = options;
+      this.mimeType = options?.mimeType || 'audio/webm';
+      this.state = 'inactive';
+      recording = this;
+    }
     start() { this.state = 'recording'; }
     stop() { this.state = 'inactive'; }
   }
@@ -129,7 +140,7 @@ test('recorder returns null for zero chunks and dispose releases a recording', a
 });
 
 
-test('recorder error releases tracks and audio session and reports zero chunks', async () => {
+test('recorder error releases tracks and reports zero chunks without touching audio session', async () => {
   let active;
   let stopped = 0;
   const audioSession = { type: 'play-and-record' };
@@ -142,7 +153,7 @@ test('recorder error releases tracks and audio session and reports zero chunks',
   }
   const api = createRecorder({ mediaDevices: { getUserMedia: async () => ({
     getTracks: () => [{ stop() { stopped++; } }]
-  }) }, MediaRecorder, URL: { createObjectURL: () => 'blob:x', revokeObjectURL() {} }, Blob, audioSession });
+  }) }, MediaRecorder, URL: { createObjectURL: () => 'blob:x', revokeObjectURL() {} }, Blob });
   await api.start();
   assert.equal(api.isBusy(), true);
   const result = api.stop();
@@ -150,5 +161,30 @@ test('recorder error releases tracks and audio session and reports zero chunks',
   assert.equal(await result, null);
   assert.equal(api.isBusy(), false);
   assert.equal(stopped, 1);
-  assert.equal(audioSession.type, 'auto');
+  assert.equal(audioSession.type, 'play-and-record');
+});
+
+test('unexpected recorder stop releases the recording and reports its result', async () => {
+  let active;
+  let trackStopped = false;
+  let received;
+  class MediaRecorder {
+    static isTypeSupported() { return false; }
+    constructor() { active = this; this.state = 'inactive'; }
+    start() { this.state = 'recording'; }
+    stop() {}
+  }
+  const api = createRecorder({
+    mediaDevices: { getUserMedia: async () => ({ getTracks: () => [{ stop() { trackStopped = true; } }] }) },
+    MediaRecorder,
+    URL: { createObjectURL: () => 'blob:unexpected', revokeObjectURL() {} },
+    Blob
+  });
+  api.setOnUnexpectedStop(url => { received = url; });
+  await api.start();
+  active.ondataavailable({ data: new Blob(['audio']) });
+  active.onstop();
+  assert.equal(received, 'blob:unexpected');
+  assert.equal(trackStopped, true);
+  assert.equal(api.isBusy(), false);
 });

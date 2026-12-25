@@ -73,9 +73,15 @@ test('active playback delays recognition by 300ms and stop cancels the wait', ()
   const jobs = new Map();
   let next = 0;
   const pending = [];
-  const recognizer = { listen() { pending.push(true); return { result: new Promise(() => {}), abort() {}, stop() {} }; } };
+  const recognizer = {
+    listen() {
+      pending.push(true);
+      return { result: new Promise(() => {}), abort() {}, stop() {} };
+    }
+  };
   const speaker = { cancel() {}, speak() {}, isActive: () => true };
-  const controller = createSpeechController({ recognizer, recorder: { stop() {}, start: async () => ({ ok: true }) }, speaker,
+  const controller = createSpeechController({ recognizer,
+    recorder: { stop() {}, start: async () => ({ ok: true }) }, speaker,
     setTimeout(fn, ms) { const id = ++next; jobs.set(id, { fn, ms }); return id; },
     clearTimeout(id) { jobs.delete(id); } });
   controller.listen();
@@ -163,6 +169,22 @@ test('cancelCapture is inert while idle and leaves speaker playback alone', () =
   const before = app.calls.filter(call => call === 'speaker.cancel').length;
   app.controller.cancelCapture();
   assert.equal(app.calls.filter(call => call === 'speaker.cancel').length, before);
+});
+
+test('unexpected recording release leaves recording mode and shows the saved clip', async () => {
+  let onUnexpectedStop;
+  const recorded = [];
+  const recorder = {
+    setOnUnexpectedStop(callback) { onUnexpectedStop = callback; },
+    start: async () => ({ ok: true }),
+    stop: async () => null
+  };
+  const controller = createSpeechController({ recognizer: {}, recorder,
+    speaker: { cancel() {}, speak() {} }, onRecorded: url => recorded.push(url) });
+  await controller.record();
+  onUnexpectedStop('blob:clip');
+  assert.equal(controller.mode, 'idle');
+  assert.deepEqual(recorded, ['blob:clip']);
 });
 
 
