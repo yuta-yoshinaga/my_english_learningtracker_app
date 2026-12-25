@@ -15,10 +15,17 @@ export function button(label, action, className = '') {
 export function screen(title, className = '') {
   const element = node('section');
   element.className = `screen ${className}`.trim();
+  const header = node('header');
+  header.className = 'screen-header';
   const heading = node('h1', title);
   heading.tabIndex = -1;
-  element.append(heading);
-  return { element, heading };
+  header.append(heading);
+  const scroll = node('div');
+  scroll.className = 'screen-scroll';
+  const bottom = node('nav');
+  bottom.className = 'bottom-zone';
+  element.append(header, scroll, bottom);
+  return { element, heading, header, scroll, bottom };
 }
 
 export function disposeWith(...callbacks) {

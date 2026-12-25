@@ -1,9 +1,15 @@
 /** @type {ReadonlyMap<string, string>} */
 const contractions = new Map(Object.entries({
   "it's": 'it is', "that's": 'that is', "there's": 'there is', "he's": 'he is', "she's": 'she is', "what's": 'what is',
-  "i'm": 'i am', "i'll": 'i will', "i'd": 'i would', "i've": 'i have', "you're": 'you are', "we're": 'we are', "they're": 'they are', "we'll": 'we will',
-  "don't": 'do not', "doesn't": 'does not', "didn't": 'did not', "isn't": 'is not', "aren't": 'are not', "wasn't": 'was not', "weren't": 'were not',
-  "can't": 'can not', cannot: 'can not', "won't": 'will not', "couldn't": 'could not', "shouldn't": 'should not', "wouldn't": 'would not', "let's": 'let us'
+  "i'm": 'i am', "i'll": 'i will', "i'd": 'i would', "i've": 'i have',
+ "you're": 'you are', "we're": 'we are', "they're": 'they are',
+    "we'll": 'we will',
+  "don't": 'do not', "doesn't": 'does not', "didn't": 'did not',
+ "isn't": 'is not', "aren't": 'are not', "wasn't": 'was not',
+    "weren't": 'were not',
+  "can't": 'can not', cannot: 'can not', "won't": 'will not',
+ "couldn't": 'could not', "shouldn't": 'should not', "wouldn't": 'would not',
+    "let's": 'let us'
 }));
 
 /** @param {unknown} text @returns {string[]} */
@@ -18,7 +24,11 @@ export function tokenize(text) {
 export function diffWords(expected, actual) {
   const a = tokenize(expected), b = tokenize(actual);
   const dp = Array.from({ length: a.length + 1 }, () => Array(b.length + 1).fill(0));
-  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  for (let i = a.length - 1; i >= 0; i--) {
+    for (let j = b.length - 1; j >= 0; j--) {
+      dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
   const out = [];
   let i = 0, j = 0;
   while (i < a.length && j < b.length) {

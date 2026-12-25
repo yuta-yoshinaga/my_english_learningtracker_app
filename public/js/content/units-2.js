@@ -1,6 +1,10 @@
 const phrase = (id, ja, en, patterns) => ({ id, kind: 'phrase', ja, en, patterns });
-const talk = (id, questionEn, questionJa, starters, patterns, models) => ({ id, kind: 'talk', questionEn, questionJa, starters, patterns, models });
-const unit = (id, titleJa, titleEn, goalJa, tipJa, frames, phrases, talks) => ({ id, titleJa, titleEn, goalJa, tipJa, frames, cards: [...phrases, ...talks] });
+const talk = (id, questionEn, questionJa, starters, patterns,
+ models) => ({ id, kind: 'talk', questionEn, questionJa, starters,
+  patterns, models });
+const unit = (id, titleJa, titleEn, goalJa, tipJa, frames, phrases,
+ talks) => ({ id, titleJa, titleEn, goalJa, tipJa, frames, cards: [...phrases,
+  ...talks] });
 
 export const UNITS_TWO = [
   unit('reason', '理由を伝える', 'Give a reason', '意見や行動の理由を、because などで短く説明します。', 'because の後ろには理由を文で続け、because of の後ろには名詞を置きます。', [
@@ -16,9 +20,21 @@ export const UNITS_TWO = [
     phrase('reason-p7', '早く着いたからコーヒーを買った。', 'I got there early, so I grabbed a coffee.', ['* so *']),
     phrase('reason-p8', 'カフェが閉まってたから近くで昼食を買った。', 'The cafe was closed, so I got lunch nearby.', ['* so *'])
   ], [
-    talk('reason-t1', 'Why do you like your usual way to work?', 'いつもの通勤方法が好きなのはどうしてですか？', ['I stick with it because ...', 'My commute works for me since ...', 'I started taking ___ because ...'], ['* because *', '* because of *', 'since *', '* when *', '* so *'], [`I take the train because it\'s reliable. I can count on it even when traffic is bad.`, 'I walk to work when the weather is nice. It clears my head before the day starts.']),
-    talk('reason-t2', 'Why do people bring lunch to work?', '職場に昼食を持ってくる人がいるのはどうしてですか？', ['A lot of people bring lunch because ...', 'People pack food when ...', 'For me, lunch from home ...'], ['* because *', '* because of *', '* so *'], ['People bring lunch because it costs less. They can also eat what they like.', `Some people pack lunch because of food allergies. It\'s easier to know what\'s in it.`]),
-    talk('reason-t3', 'What do you do when your plans change?', '予定が変わったらどうしますか？', ['If a plan changes, I ...', 'Last time that happened, ...', 'I usually check ___ because ...'], ['* so *', '* because *', 'if *', 'when *'], ['I check the bus times, so I know how to get there. Then I message everyone.', 'I call my friend because we need to pick a new time. We usually find another day.'])
+    talk('reason-t1', 'Why do you like your usual way to work?',
+ 'いつもの通勤方法が好きなのはどうしてですか？', ['I stick with it because ...', 'My commute works for me since ...',
+ 'I started taking ___ because ...'], ['* because *', '* because of *',
+ 'since *', '* when *', '* so *'], [`I take the train because it\'s reliable. I can count on it even when traffic is bad.`,
+ 'I walk to work when the weather is nice. It clears my head before the day starts.']),
+    talk('reason-t2', 'Why do people bring lunch to work?', '職場に昼食を持ってくる人がいるのはどうしてですか？',
+ ['A lot of people bring lunch because ...', 'People pack food when ...',
+ 'For me, lunch from home ...'], ['* because *', '* because of *',
+ '* so *'], ['People bring lunch because it costs less. They can also eat what they like.',
+ `Some people pack lunch because of food allergies. It\'s easier to know what\'s in it.`]),
+    talk('reason-t3', 'What do you do when your plans change?',
+ '予定が変わったらどうしますか？', ['If a plan changes, I ...', 'Last time that happened, ...',
+ 'I usually check ___ because ...'], ['* so *', '* because *',
+ 'if *', 'when *'], ['I check the bus times, so I know how to get there. Then I message everyone.',
+      'I call my friend because we need to pick a new time. We usually find another day.'])
   ]),
   unit('feeling', '気持ちを話す', 'Share a feeling', '今や過去の気持ちを、自然なひと言で表します。', 'I feel like の後ろは doing の形にすると、「〜したい気分」が言えます。', [
     { en: 'I feel like ___ today.', ja: '今日は___したい気分。' },
@@ -33,9 +49,21 @@ export const UNITS_TWO = [
     phrase('feeling-p7', '何か足りない気がする。', "I feel like something\'s missing.", ['i feel like *']),
     phrase('feeling-p8', '新しい机は使い心地がいい。', 'The new desk feels comfortable to use.', ['* feels *'])
   ], [
-    talk('feeling-t1', 'How did you feel after finishing a hard task?', '大変な作業を終えたあと、どんな気持ちでしたか？', ['When I finally finished, ...', 'I felt ___ because ...', 'The best part was ...'], ['i felt *', '* feels *', '* felt *'], ['I felt proud after the team finished. We had been working on it all week.', 'I felt relieved when I sent the report. I had checked every number twice.']),
-    talk('feeling-t2', 'What do you feel like doing on a free evening?', '予定のない夜は何をしたい気分になりますか？', ['On a quiet evening, I feel like ...', 'If I have the night free, ...', 'I usually want to ...'], ['i feel like *', '* feels *'], ['I feel like cooking something simple. Then I can take my time and listen to music.', `I feel like calling a friend after dinner. We haven\'t caught up in a while.`]),
-    talk('feeling-t3', 'How did you feel on your first day somewhere new?', '新しい場所での初日はどんな気持ちでしたか？', ['My first day felt ...', 'I was a little ___ until ...', 'I remember feeling ___ when ...'], ['i felt *', '* felt *', '* feels *'], ['I felt nervous, but everyone was kind. By lunch, I was starting to relax.', 'The office felt busy on my first day. I was glad someone showed me around.'])
+    talk('feeling-t1', 'How did you feel after finishing a hard task?',
+ '大変な作業を終えたあと、どんな気持ちでしたか？', ['When I finally finished, ...', 'I felt ___ because ...',
+ 'The best part was ...'], ['i felt *', '* feels *', '* felt *'],
+ ['I felt proud after the team finished. We had been working on it all week.',
+ 'I felt relieved when I sent the report. I had checked every number twice.']),
+    talk('feeling-t2', 'What do you feel like doing on a free evening?',
+ '予定のない夜は何をしたい気分になりますか？', ['On a quiet evening, I feel like ...',
+ 'If I have the night free, ...', 'I usually want to ...'], ['i feel like *',
+ '* feels *'], ['I feel like cooking something simple. Then I can take my time and listen to music.',
+ `I feel like calling a friend after dinner. We haven\'t caught up in a while.`]),
+    talk('feeling-t3', 'How did you feel on your first day somewhere new?',
+ '新しい場所での初日はどんな気持ちでしたか？', ['My first day felt ...', 'I was a little ___ until ...',
+ 'I remember feeling ___ when ...'], ['i felt *', '* felt *',
+ '* feels *'], ['I felt nervous, but everyone was kind. By lunch, I was starting to relax.',
+      'The office felt busy on my first day. I was glad someone showed me around.'])
   ]),
   unit('story', '出来事を話す', 'Tell a short story', '過去の出来事と、そのときの反応を一緒に伝えます。', '出来事を過去形で話してから I was like と続けると、そのときの反応が伝わります。', [
     { en: 'I ___ and I was like, “___!”', ja: '___して、「___！」ってなった。' },
@@ -50,9 +78,25 @@ export const UNITS_TWO = [
     phrase('story-p7', '道を間違えて、「え、こっちじゃない？」ってなった。', 'I took the wrong street. I was like, “Wait, what?”', ['i was like *']),
     phrase('story-p8', '上司にリーダーにされて、「え、私？」ってなった。', 'My boss made me the leader. I was like, “Wait, me?”', ['i was like *'])
   ], [
-    talk('story-t1', 'Tell us about a small surprise from your week.', '今週あったちょっとした驚きを話してください。', ['I opened ___ and I was like, “___!”', 'Someone told me ___, and I was like, “___!”', 'I walked in and saw ___, so I was like, “___!”'], ['i was like *', 'we were like *'], [`I opened the office door and I was like, “Wait, you\'re all here?” My team had planned a surprise lunch.`, 'My boss told me the meeting was canceled. I was like, “Oh, nice!” I finally had time to finish my notes.']),
-    talk('story-t2', 'Tell us about a small problem on your way somewhere.', 'どこかへ行く途中で起きた小さな困りごとを話してください。', ['I was on my way to ___ when ...', 'I looked up and I was like, “___!”', 'I missed ___, so I was like, “___!”'], ['i was like *', 'we were like *'], ['I missed my stop on the way to work. I was like, “Not again!” I got off at the next one and walked back.', 'It started raining while I was walking. I was like, “Seriously?” Luckily, there was a shop nearby.']),
-    talk('story-t3', 'Tell us about a moment that made you happy.', 'うれしくなった瞬間について話してください。', ['When ___ happened, I was like, “___!”', 'My ___ said ___, and I was like, “___!”', 'I saw ___ and thought, “___!”'], ['i was like *', 'we were like *'], ['The team finished the project early. I was like, “We did it!” We went out for lunch to celebrate.', 'I got a kind note from a coworker. I was like, “Aw, that made my day.” It was a nice surprise.'])
+    talk('story-t1', 'Tell us about a small surprise from your week.',
+ '今週あったちょっとした驚きを話してください。', ['I opened ___ and I was like, “___!”',
+ 'Someone told me ___, and I was like, “___!”', 'I walked in and saw ___, so I was like, “___!”'],
+      ['i was like *', 'we were like *'], [
+        `I opened the office door and I was like, “Wait, you\'re all here?” My team had planned a surprise lunch.`,
+        'My boss told me the meeting was canceled. I was like, “Oh, nice!” I finally had time to finish my notes.'
+      ]),
+    talk('story-t2', 'Tell us about a small problem on your way somewhere.',
+ 'どこかへ行く途中で起きた小さな困りごとを話してください。', ['I was on my way to ___ when ...',
+ 'I looked up and I was like, “___!”', 'I missed ___, so I was like, “___!”'],
+      ['i was like *', 'we were like *'], [
+        'I missed my stop on the way to work. I was like, “Not again!” I got off at the next one and walked back.',
+        'It started raining while I was walking. I was like, “Seriously?” Luckily, there was a shop nearby.'
+      ]),
+    talk('story-t3', 'Tell us about a moment that made you happy.',
+ 'うれしくなった瞬間について話してください。', ['When ___ happened, I was like, “___!”',
+ 'My ___ said ___, and I was like, “___!”', 'I saw ___ and thought, “___!”'],
+ ['i was like *', 'we were like *'], ['The team finished the project early. I was like, “We did it!” We went out for lunch to celebrate.',
+      'I got a kind note from a coworker. I was like, “Aw, that made my day.” It was a nice surprise.'])
   ]),
   unit('condition', '条件を伝える', 'Talk about conditions', '条件によって変わることや、自分の選び方を伝えます。', 'If の節を先に置くと条件が目立ち、後ろに置くとまず自分の行動を伝えられます。', [
     { en: 'If I\'m ___, I ___.', ja: '___なら、___する。' },
@@ -67,9 +111,20 @@ export const UNITS_TWO = [
     phrase('condition-p7', '席が空いてたら窓側に座る。', 'If a seat is open, I sit by the window.', ['if *']),
     phrase('condition-p8', '何時に帰れるかは仕事次第。', 'When I get home depends on work.', ['* depends on *'])
   ], [
-    talk('condition-t1', 'What do you do when weather changes your plans?', '天気で予定が変わったらどうしますか？', ['If it starts raining, I ...', 'When the weather turns bad, ...', 'My backup plan is ...'], ['if *', 'when *', '* depends on *'], ['If it rains, I take the train. It\'s easier than waiting for the bus.', 'When the weather changes, I check the bus times. If service is slow, I take a cab.']),
-    talk('condition-t2', 'What does your lunch choice depend on?', '昼食に何を食べるかは何によりますか？', ['My lunch depends on ...', 'If I have ___, I ...', 'It mostly comes down to ...'], ['it depends *', '* depends on *', 'if *'], ['It depends on how much time I have. If the break is short, I grab a sandwich.', `My lunch choice depends on what\'s nearby. I like to get outside when I can.`]),
-    talk('condition-t3', 'What do you do on a busy day?', '忙しい日はどうしていますか？', ['When my day gets busy, ...', 'If I get a break, ...', `It depends on what\'s due, but ...`], ['when *', 'if *', 'it depends *'], ['When I have a busy day, I make a short list. It helps me focus on the next thing.', 'If I get a break, I take a quick walk. It gives me a little energy.'])
+    talk('condition-t1', 'What do you do when weather changes your plans?',
+ '天気で予定が変わったらどうしますか？', ['If it starts raining, I ...', 'When the weather turns bad, ...',
+ 'My backup plan is ...'], ['if *', 'when *', '* depends on *'],
+ ['If it rains, I take the train. It\'s easier than waiting for the bus.',
+ 'When the weather changes, I check the bus times. If service is slow, I take a cab.']),
+    talk('condition-t2', 'What does your lunch choice depend on?',
+ '昼食に何を食べるかは何によりますか？', ['My lunch depends on ...', 'If I have ___, I ...',
+ 'It mostly comes down to ...'], ['it depends *', '* depends on *',
+ 'if *'], ['It depends on how much time I have. If the break is short, I grab a sandwich.',
+ `My lunch choice depends on what\'s nearby. I like to get outside when I can.`]),
+    talk('condition-t3', 'What do you do on a busy day?', '忙しい日はどうしていますか？',
+ ['When my day gets busy, ...', 'If I get a break, ...', `It depends on what\'s due, but ...`],
+ ['when *', 'if *', 'it depends *'], ['When I have a busy day, I make a short list. It helps me focus on the next thing.',
+      'If I get a break, I take a quick walk. It gives me a little energy.'])
   ]),
   unit('comparison', '比べて伝える', 'Compare choices', '二つの選択肢を比べて、どちらが合うかを説明します。', '比較の文では than の後ろに相手を置き、better for の後ろに目的を置きます。', [
     { en: '___ is better for ___.', ja: '___には___のほうがいい。' },
@@ -84,9 +139,23 @@ export const UNITS_TWO = [
     phrase('comparison-p7', '短い旅行なら電車のほうがいい。', 'The train is better for a short trip.', ['* is better for *']),
     phrase('comparison-p8', '速さの問題じゃなくて、品質の問題。', `It\'s not about speed. It\'s about quality.`, ['it\'s not * it\'s *'])
   ], [
-    talk('comparison-t1', 'Which is better for a short trip, a bus or a train?', '短い旅行にはバスと電車のどちらがいいですか？', ['For a short trip, ___ is ...', 'I would take ___ because ...', 'Compared with ___, ...'], ['* is *er than *', '* is better for *', '* is way *er than *'], [`The train is faster than the bus. I also don\'t have to worry about traffic.`, 'A bus is better for a trip nearby. It stops closer to where I want to go.']),
-    talk('comparison-t2', 'Do you prefer a quiet or a busy place to work?', '静かな場所とにぎやかな場所、どちらで働くほうが好きですか？', ['I get more done when ...', 'A ___ space works better because ...', 'For calls, ___ is ...'], ['* is more * than *', '* is better for *', '* works better *'], ['A quiet place is better for my work. I can focus on one thing at a time.', 'A quiet room is more comfortable than a cafe for calls. There\'s less background noise.']),
-    talk('comparison-t3', 'How do you choose between two similar options?', '似た選択肢が二つあるとき、どう選びますか？', [`I look for the one that\'s ...`, 'I usually pick ___ because ...', `For me, it\'s not about ___; it\'s about ...`], ['* is *er than *', '* is more * than *', '* because *', 'it\'s not * it\'s *', 'i prefer *'], [`I choose the simpler one because it\'s easier to use. I don\'t need all the extra features.`, `For me, it\'s not about price. It\'s about whether it will last.`])
+    talk('comparison-t1', 'Which is better for a short trip, a bus or a train?',
+ '短い旅行にはバスと電車のどちらがいいですか？', ['For a short trip, ___ is ...', 'I would take ___ because ...',
+ 'Compared with ___, ...'], ['* is *er than *', '* is better for *',
+ '* is way *er than *'], [`The train is faster than the bus. I also don\'t have to worry about traffic.`,
+ 'A bus is better for a trip nearby. It stops closer to where I want to go.']),
+    talk('comparison-t2', 'Do you prefer a quiet or a busy place to work?',
+ '静かな場所とにぎやかな場所、どちらで働くほうが好きですか？', ['I get more done when ...',
+ 'A ___ space works better because ...', 'For calls, ___ is ...'],
+ ['* is more * than *', '* is better for *', '* works better *'],
+ ['A quiet place is better for my work. I can focus on one thing at a time.',
+ 'A quiet room is more comfortable than a cafe for calls. There\'s less background noise.']),
+    talk('comparison-t3', 'How do you choose between two similar options?',
+ '似た選択肢が二つあるとき、どう選びますか？', [`I look for the one that\'s ...`, 'I usually pick ___ because ...',
+ `For me, it\'s not about ___; it\'s about ...`], ['* is *er than *',
+ '* is more * than *', '* because *', 'it\'s not * it\'s *', 'i prefer *'],
+ [`I choose the simpler one because it\'s easier to use. I don\'t need all the extra features.`,
+      `For me, it\'s not about price. It\'s about whether it will last.`])
   ]),
   unit('facts', '状況を説明する', 'Describe the situation', '場所にあるものや、必要なものを具体的に伝えます。', 'There\'s のあとには一つのもの、There are のあとには複数のものを置きます。', [
     { en: 'There\'s ___ near ___.', ja: '___の近くに___がある。' },
@@ -101,9 +170,20 @@ export const UNITS_TWO = [
     phrase('facts-p7', 'テストする時間がもっと必要。', 'We need more time to test it.', ['we need *']),
     phrase('facts-p8', '旅行には軽い上着が必要。', 'We need a light jacket for the trip.', ['we need *'])
   ], [
-    talk('facts-t1', 'What is in a place where you like to work?', '好きな作業場所には何がありますか？', ['There\'s ___ right by ...', 'My favorite spot has ...', 'I like working near ___ because ...'], ['there\'s *', 'there are *', '* is *'], ['There\'s a quiet corner by the window. I can take calls there without bothering anyone.', 'There are plants and a small table in my favorite spot. It feels calm in the afternoon.']),
-    talk('facts-t2', 'What can you do near your home or office?', '家や職場の近くでは何ができますか？', ['There\'s a place where ...', 'Around my office, we can ...', 'There are a few ___, so ...'], ['there\'s *', 'there are *', 'we can *'], ['We can get lunch at a small cafe near my office. They make a good soup.', 'There are shops where we can buy snacks. I stop by when I forget breakfast.']),
-    talk('facts-t3', 'What do you need for a good workday?', '気持ちよく働く日には何が必要ですか？', ['For me, a good day needs ...', 'I need ___ so I can ...', 'We need ___ when ...'], ['we need *', 'we can *', '* helps me *'], ['We need clear goals and enough time. Then we can make steady progress.', 'I need a quiet place to focus. It helps me finish the work I have to do.'])
+    talk('facts-t1', 'What is in a place where you like to work?',
+ '好きな作業場所には何がありますか？', ['There\'s ___ right by ...', 'My favorite spot has ...',
+ 'I like working near ___ because ...'], ['there\'s *', 'there are *',
+ '* is *'], ['There\'s a quiet corner by the window. I can take calls there without bothering anyone.',
+ 'There are plants and a small table in my favorite spot. It feels calm in the afternoon.']),
+    talk('facts-t2', 'What can you do near your home or office?',
+ '家や職場の近くでは何ができますか？', ['There\'s a place where ...', 'Around my office, we can ...',
+ 'There are a few ___, so ...'], ['there\'s *', 'there are *',
+ 'we can *'], ['We can get lunch at a small cafe near my office. They make a good soup.',
+ 'There are shops where we can buy snacks. I stop by when I forget breakfast.']),
+    talk('facts-t3', 'What do you need for a good workday?', '気持ちよく働く日には何が必要ですか？',
+ ['For me, a good day needs ...', 'I need ___ so I can ...', 'We need ___ when ...'],
+ ['we need *', 'we can *', '* helps me *'], ['We need clear goals and enough time. Then we can make steady progress.',
+      'I need a quiet place to focus. It helps me finish the work I have to do.'])
   ]),
   unit('examples', '例を挙げる', 'Give examples', '具体的な例を挙げて、伝えたいことをわかりやすくします。', 'like の後ろに例を一つ置くと、説明を短く自然に続けられます。', [
     { en: 'I like things like ___.', ja: '___みたいなものが好き。' },
@@ -118,9 +198,20 @@ export const UNITS_TWO = [
     phrase('examples-p7', '週末は散歩みたいな静かなことを楽しむ。', 'I enjoy quiet things like a weekend walk.', ['* like *']),
     phrase('examples-p8', '例えば、近くの店で昼食を買う。', 'For example, I grab lunch at a nearby shop.', ['for example *'])
   ], [
-    talk('examples-t1', 'What is one way you relax after work?', '仕事のあとにリラックスする方法を一つ教えてください。', ['One thing that helps me relax is ...', 'After work, I like things like ...', 'For example, I might ...'], ['for example *', '* like *', '* such as *'], ['For example, I take a walk after dinner. It helps me unwind after sitting all day.', 'I like quiet hobbies like drawing. I can do it at my own pace.']),
-    talk('examples-t2', 'What kind of food do you enjoy?', 'どんな食べ物が好きですか？', ['I go for food like ...', 'A meal I really enjoy is ...', 'For example, I love ...'], ['* like *', '* such as *', 'for example *'], ['I like warm dishes like noodle soup. They are great on a cold day.', 'I enjoy fresh food, such as fruit and salads. It feels light at lunch.']),
-    talk('examples-t3', 'What helps you stay organized?', '整理整頓に役立つものは何ですか？', ['I keep track of things with ...', 'One thing that helps is ...', 'For example, I use ...'], ['for example *', '* like *', '* such as *', '* helps *'], ['For example, I write tasks on a note. I cross them off as I finish.', 'I use simple tools like a calendar. It keeps my appointments in one place.'])
+    talk('examples-t1', 'What is one way you relax after work?',
+ '仕事のあとにリラックスする方法を一つ教えてください。', ['One thing that helps me relax is ...',
+ 'After work, I like things like ...', 'For example, I might ...'],
+ ['for example *', '* like *', '* such as *'], ['For example, I take a walk after dinner. It helps me unwind after sitting all day.',
+ 'I like quiet hobbies like drawing. I can do it at my own pace.']),
+    talk('examples-t2', 'What kind of food do you enjoy?', 'どんな食べ物が好きですか？',
+ ['I go for food like ...', 'A meal I really enjoy is ...', 'For example, I love ...'],
+ ['* like *', '* such as *', 'for example *'], ['I like warm dishes like noodle soup. They are great on a cold day.',
+ 'I enjoy fresh food, such as fruit and salads. It feels light at lunch.']),
+    talk('examples-t3', 'What helps you stay organized?', '整理整頓に役立つものは何ですか？',
+ ['I keep track of things with ...', 'One thing that helps is ...',
+ 'For example, I use ...'], ['for example *', '* like *', '* such as *',
+ '* helps *'], ['For example, I write tasks on a note. I cross them off as I finish.',
+      'I use simple tools like a calendar. It keeps my appointments in one place.'])
   ]),
   unit('conclusion', 'まとめる', 'Wrap up an idea', '理由や説明のあとに、結論や次の一歩をまとめます。', 'That’s why は、前に話した理由を受けて結論を言うときに使えます。', [
     { en: 'That\'s why I ___.', ja: 'だから私は___。' },
@@ -135,11 +226,25 @@ export const UNITS_TWO = [
     phrase('conclusion-p7', 'だから、小さく始めよう。', 'So, let\'s start small.', ['so *']),
     phrase('conclusion-p8', '彼女は親切だった。だからまた会いたい。', 'She was kind. That’s why I want to see her again.', ['that\'s why *'])
   ], [
-    talk('conclusion-t1', 'What small change makes your day better?', '一日を少しよくしてくれる工夫は何ですか？', ['I started ___, so ...', 'My day is better because ...', 'That’s why I ...'], ['* so *', 'that\'s why *', 'so *'], ['I pack my bag the night before, so mornings feel easier. I’m not rushing around looking for things.', 'My walk is peaceful. That’s why I take the long way home when I have time.']),
-    talk('conclusion-t2', 'Why do you like a place you visit often?', 'よく行く場所が好きなのはどうしてですか？', ['I keep going back because ...', 'It’s ___, so ...', 'That’s why it feels ...'], ['* because *', '* so *', 'that\'s why *'], ['It’s close to my office, so I go there for lunch. The food is quick and tasty.', 'The staff remember my order. That’s why I feel at home there.']),
-    talk('conclusion-t3', 'What makes a meeting useful?', '会議を有意義にするものは何ですか？', ['A meeting works well when ...', 'We ___, so ...', 'That’s why I like to ...'], ['* so *', 'that\'s why *', '* works *'], ['We share the goal first, so everyone knows what to focus on. We finish with clear next steps.', 'We keep the meeting short. That’s why people stay focused and take part.'])
+    talk('conclusion-t1', 'What small change makes your day better?',
+ '一日を少しよくしてくれる工夫は何ですか？', ['I started ___, so ...', 'My day is better because ...',
+      'That’s why I ...'], ['* so *', 'that\'s why *', 'so *'], [
+        'I pack my bag the night before, so mornings feel easier. I’m not rushing around looking for things.',
+        'My walk is peaceful. That’s why I take the long way home when I have time.'
+      ]),
+    talk('conclusion-t2', 'Why do you like a place you visit often?',
+ 'よく行く場所が好きなのはどうしてですか？', ['I keep going back because ...', 'It’s ___, so ...',
+ 'That’s why it feels ...'], ['* because *', '* so *', 'that\'s why *'],
+ ['It’s close to my office, so I go there for lunch. The food is quick and tasty.',
+ 'The staff remember my order. That’s why I feel at home there.']),
+    talk('conclusion-t3', 'What makes a meeting useful?', '会議を有意義にするものは何ですか？',
+ ['A meeting works well when ...', 'We ___, so ...', 'That’s why I like to ...'],
+ ['* so *', 'that\'s why *', '* works *'], ['We share the goal first, so everyone knows what to focus on. We finish with clear next steps.',
+      'We keep the meeting short. That’s why people stay focused and take part.'])
   ]),
-  unit('rescue', '言葉に困ったとき', 'Keep talking when a word is missing', '言いたい単語が出てこないとき、見た目や使い方で説明します。', '単語が出ないときは、There’s this thing で始めて、形や使い道を一つずつ足します。', [
+  unit('rescue', '言葉に困ったとき', 'Keep talking when a word is missing',
+ '言いたい単語が出てこないとき、見た目や使い方で説明します。', '単語が出ないときは、There’s this thing で始めて、形や使い道を一つずつ足します。',
+    [
     { en: 'There\'s this thing that ___.', ja: '___するあれがあるんだよね。' },
     { en: 'You use it to ___.', ja: '___するのに使うやつ。' }
   ], [
@@ -152,8 +257,24 @@ export const UNITS_TWO = [
     phrase('rescue-p7', '箱を運ぶのに使うやつ。', 'You use it to move boxes around.', ['you use it to *']),
     phrase('rescue-p8', '玄関のドアの近くにある。', 'It\'s near the front door.', ['it\'s near *'])
   ], [
-    talk('rescue-t1', 'Describe something you use at work without naming it.', '名前を言わずに、職場で使うものを説明してください。', ['There’s this thing at work that ...', 'I forgot the word, but you use it to ...', 'It’s like ___, and it ...'], ['there\'s *', 'it\'s like *', 'you use it to *', 'it\'s in *', 'it\'s near *'], ['There’s this thing on my desk. You use it to open boxes, and it has a little blade inside.', 'I forgot the word, but it’s like a small screen. We use it to show slides in the meeting room.']),
-    talk('rescue-t2', 'Describe something useful you carry in your bag.', 'かばんに入れて持ち歩く便利なものを説明してください。', ['There’s something in my bag that ...', 'It’s like ___, but ...', 'You use it when ...'], ['there\'s *', 'it\'s like *', 'you use it *', 'it\'s in *'], ['There’s this thing in my bag that keeps my phone charged. It’s small and has a long cord.', 'I forgot the word, but it’s like a little notebook. I use it to write down ideas.']),
-    talk('rescue-t3', 'Describe a kitchen object without naming it.', '名前を言わずに、台所にあるものを説明してください。', ['There’s this thing by the sink ...', 'You use it to ...', 'It’s like ___, and you keep it ...'], ['there\'s *', 'it\'s like *', 'you use it to *', 'it\'s near *', 'it\'s in *'], ['There’s this thing by the sink. You use it to clean dishes, and it has a handle.', 'It’s like a small metal tool. You use it to open cans, and it’s in the drawer.'])
+    talk('rescue-t1', 'Describe something you use at work without naming it.',
+ '名前を言わずに、職場で使うものを説明してください。', ['There’s this thing at work that ...',
+ 'I forgot the word, but you use it to ...', 'It’s like ___, and it ...'],
+ ['there\'s *', 'it\'s like *', 'you use it to *', 'it\'s in *',
+ 'it\'s near *'], ['There’s this thing on my desk. You use it to open boxes, and it has a little blade inside.',
+ 'I forgot the word, but it’s like a small screen. We use it to show slides in the meeting room.']),
+    talk('rescue-t2', 'Describe something useful you carry in your bag.',
+ 'かばんに入れて持ち歩く便利なものを説明してください。', ['There’s something in my bag that ...',
+ 'It’s like ___, but ...', 'You use it when ...'], ['there\'s *',
+      'it\'s like *', 'you use it *', 'it\'s in *'], [
+        'There’s this thing in my bag that keeps my phone charged. It’s small and has a long cord.',
+        'I forgot the word, but it’s like a little notebook. I use it to write down ideas.'
+      ]),
+    talk('rescue-t3', 'Describe a kitchen object without naming it.',
+ '名前を言わずに、台所にあるものを説明してください。', ['There’s this thing by the sink ...',
+ 'You use it to ...', 'It’s like ___, and you keep it ...'], ['there\'s *',
+ 'it\'s like *', 'you use it to *', 'it\'s near *', 'it\'s in *'],
+ ['There’s this thing by the sink. You use it to clean dishes, and it has a handle.',
+      'It’s like a small metal tool. You use it to open cans, and it’s in the drawer.'])
   ])
 ];

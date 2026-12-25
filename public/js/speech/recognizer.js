@@ -44,6 +44,9 @@ export function createRecognizer({ Recognition, setTimeout: later = globalThis.s
         settled = true;
         clearTimers();
         detach();
+        try { instance.stop(); } catch {
+          try { instance.abort(); } catch {}
+        }
         resolveResult(value);
       };
       const finishTranscript = () => {

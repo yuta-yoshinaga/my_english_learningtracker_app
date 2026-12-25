@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { matchesPattern, gradeSpoken, gradeComposition } from '../public/js/core/grade.js';
+import { matchPatternPositions, matchesPattern, gradeSpoken, gradeComposition } from '../public/js/core/grade.js';
 
 test('patterns match contiguous token runs anywhere and expand contractions', () => {
   assert.equal(matchesPattern('I think that is why we learn', 'that\'s why *'), true);
@@ -28,4 +28,9 @@ test('composition verdict follows pattern usage, not model similarity', () => {
   const empty = gradeComposition('', { patterns: [], models: [] });
   assert.equal(empty.verdict, 'retry');
   assert.equal(empty.patternUsed, false);
+});
+
+test('pattern positions select only the first contiguous matched run', () => {
+  assert.deepEqual(matchPatternPositions("That's why it is useful, for work and for life.", 'that is why *'), [0, 1, 2]);
+  assert.deepEqual(matchPatternPositions('I think chat works better for quick questions.', 'i think * works better for *'), [0, 1, 3, 4, 5]);
 });

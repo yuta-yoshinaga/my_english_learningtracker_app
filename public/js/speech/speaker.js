@@ -63,3 +63,15 @@ export function createSpeaker({ synthesis, Utterance, setTimeout: later = global
   };
   return { supported: Boolean(synthesis && typeof Utterance === 'function'), speak, cancel };
 }
+
+export function createSpeechPlayback({ speaker, stopCapture = () => {} }) {
+  return {
+    speak(text, options) {
+      stopCapture();
+      return speaker.speak(text, options);
+    },
+    setStopCapture(callback) {
+      stopCapture = callback;
+    }
+  };
+}

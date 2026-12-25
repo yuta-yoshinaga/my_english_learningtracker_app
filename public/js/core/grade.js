@@ -2,31 +2,58 @@ import { tokenize, diffWords, similarity } from './text.js';
 
 /** @param {string} text @param {string} pattern @returns {boolean} */
 export function matchesPattern(text, pattern) {
-  if (typeof text !== 'string' || typeof pattern !== 'string') return false;
+  return matchPatternPositions(text, pattern) !== null;
+}
+
+export function matchPatternPositions(text, pattern) {
+  if (typeof text !== 'string' || typeof pattern !== 'string') return null;
   const words = tokenize(text);
   const parts = pattern.toLowerCase().replace(/[‘’]/g, "'").match(/\*er|\*|[a-z0-9]+(?:'[a-z0-9]+)*/g) ?? [];
   const expanded = parts.flatMap(part => part === '*' || part === '*er' ? [part] : tokenize(part));
-  if (!words.length || !expanded.length) return false;
+  if (!words.length || !expanded.length) return null;
   const fits = (wi, pi) => {
-    if (pi === expanded.length) return true;
+    if (pi === expanded.length) return [];
     const part = expanded[pi];
-    if (part === '*') return wi < words.length && Array.from({ length: words.length - wi }, (_, n) => n + 1).some(n => fits(wi + n, pi + 1));
-    if (part === '*er') return wi < words.length && words[wi].endsWith('er') && words[wi].length >= 4 && fits(wi + 1, pi + 1);
-    return wi < words.length && words[wi] === part && fits(wi + 1, pi + 1);
+    if (part === '*') {
+      for (let count = 1; wi + count <= words.length; count++) {
+        const tail = fits(wi + count, pi + 1);
+        if (tail !== null) return tail;
+      }
+      return null;
+    }
+    if (part === '*er') {
+      if (wi < words.length && words[wi].endsWith('er') && words[wi].length >= 4) {
+        const tail = fits(wi + 1, pi + 1);
+        return tail === null ? null : tail;
+      }
+      return null;
+    }
+    if (wi >= words.length || words[wi] !== part) return null;
+    const tail = fits(wi + 1, pi + 1);
+    return tail === null ? null : [wi, ...tail];
   };
-  return Array.from({ length: words.length }, (_, start) => fits(start, 0)).some(Boolean);
+  for (let start = 0; start < words.length; start++) {
+    const result = fits(start, 0);
+    if (result !== null) return result;
+  }
+  return null;
 }
 
-/** @param {string} target @param {string} heard @returns {{score:number,diff:ReturnType<typeof diffWords>,verdict:'great'|'close'|'retry'}} */
+/** @param {string} target @param {string} heard @returns {{score:number,
+  diff:ReturnType<typeof diffWords>,verdict:'great'|'close'|'retry'}} */
 export function gradeSpoken(target, heard) {
   const score = Math.round(similarity(target, heard) * 100);
   return { score, diff: diffWords(target, heard), verdict: score >= 90 ? 'great' : score >= 60 ? 'close' : 'retry' };
 }
 
-/** @param {string} answer @param {{patterns?:string[],models?:string[]}} options @returns {{patternUsed:boolean,closestModel:string|null,diff:ReturnType<typeof diffWords>,score:number,verdict:'great'|'retry'}} */
+/** @param {string} answer @param {{patterns?:string[],models?:string[]}} options @returns {{patternUsed:boolean,
+closestModel:string|null,diff:ReturnType<typeof diffWords>,score:number,
+  verdict:'great'|'retry'}} */
 export function gradeComposition(answer, { patterns = [], models = [] } = {}) {
   const patternUsed = patterns.some(pattern => matchesPattern(answer, pattern));
-  const closestModel = models.length ? models.reduce((best, model) => similarity(model, answer) > similarity(best, answer) ? model : best) : null;
+  const closestModel = models.length ? models.reduce((best, model) => similarity(model,
+    answer) > similarity(best, answer) ? model : best) : null;
   const score = closestModel === null ? 0 : Math.round(similarity(closestModel, answer) * 100);
-  return { patternUsed, closestModel, diff: closestModel === null ? diffWords('', answer) : diffWords(closestModel, answer), score, verdict: patternUsed ? 'great' : 'retry' };
+  return { patternUsed, closestModel, diff: closestModel === null ? diffWords('',
+    answer) : diffWords(closestModel, answer), score, verdict: patternUsed ? 'great' : 'retry' };
 }

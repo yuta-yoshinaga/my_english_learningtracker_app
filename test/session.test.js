@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildSession } from '../public/js/core/session.js';
+import { buildExtraSession, buildSession } from '../public/js/core/session.js';
 import { createState } from '../public/js/core/progress.js';
 
 test('session orders due started cards before unstarted curriculum cards without duplicates', () => {
@@ -22,4 +22,14 @@ test('ties use rng and sessions return available cards only', () => {
   };
   assert.deepEqual(buildSession({ cards: [{id:'a'}, {id:'b'}], state, today: '2026-12-26', size: 9, rng: () => 0 }), ['a','b']);
   assert.deepEqual(buildSession({ cards: [{id:'x'}], state, today: '2026-12-26', size: 1, rng: () => 0 }), ['x']);
+});
+
+test('extra practice returns due soonest cards when ordinary session is empty', () => {
+  const state = createState();
+  state.cards = {
+    later: { box: 1, dueDay: '2027-01-04', reps: 1, lapses: 0 },
+    soon: { box: 1, dueDay: '2026-12-28', reps: 1, lapses: 0 },
+    soon2: { box: 1, dueDay: '2026-12-29', reps: 1, lapses: 0 }
+  };
+  assert.deepEqual(buildExtraSession([{ id: 'later' }, { id: 'soon' }, { id: 'soon2' }], state, 2), ['soon', 'soon2']);
 });

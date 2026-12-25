@@ -1,15 +1,26 @@
 import { button, node, screen } from './dom.js';
 import { nextIntervalCaption } from '../core/view-model.js';
+import { gradeComposition } from '../core/grade.js';
+import { UNITS } from '../content/index.js';
+import { createPhraseCard } from './phrase-card.js';
+import { createTalkCard } from './talk-card.js';
+import { createSpeechPanel } from './speech-panel.js';
+import { renderFrame } from './frame.js';
 
 export function createSession({ position, onClose, onRate }) {
-  const view = screen('練習', 'session-shell');
+  const view = screen('', 'session-shell');
+  view.heading.remove();
   const header = node('header');
   header.className = 'session-header';
   const progress = node('progress', undefined, { max: position.total || 1, value: position.index || 0, 'aria-label': 'セッションの進み具合' });
   header.append(button('やめる', onClose, 'text-button'), progress, node('span', `${position.index} / ${position.total}`));
-  view.element.prepend(header);
+  view.header.replaceWith(header);
+  view.bottom.replaceWith(node('nav'));
+  view.element.lastElementChild.className = 'bottom-zone';
   return {
     element: view.element,
+    scroll: view.scroll,
+    bottom: view.element.lastElementChild,
     ratings(box) {
       const row = node('div');
       row.className = 'rating-row';
@@ -22,4 +33,45 @@ export function createSession({ position, onClose, onRate }) {
     },
     dispose() {}
   };
+}
+
+export function createSessionCard({ card, state, position, speaker,
+  playback, recognizer, recorder, onClose, onRate, onSpoken }) {
+  const wrapper = createSession({ position, onClose, onRate });
+  let cardView;
+  const rateRow = () => wrapper.ratings(state.cards[card.id]?.box || 0);
+  const speechPanel = createSpeechPanel({ speaker, playback, recognizer, recorder, rate: state.settings.rate,
+    text: card.kind === 'phrase' ? card.en : card.questionEn, showSample: card.kind === 'phrase',
+    onTranscript: transcript => { onSpoken(); cardView.setTranscript(transcript); },
+    onRecorded: () => { onSpoken(); cardView.showRatingsOnce?.(); }
+  });
+  if (card.kind === 'phrase') {
+    cardView = createPhraseCard({ card, reviewed: Boolean(state.cards[card.id]), speechPanel,
+      bottomZone: wrapper.bottom, onTranscript: onSpoken,
+      onSkipRate: () => wrapper.bottom.replaceChildren(rateRow()), onRate: rateRow
+    });
+  } else {
+    cardView = createTalkCard({ card, speechPanel, bottomZone: wrapper.bottom,
+      onSpeak: text => playback.speak(text, { rate: state.settings.rate }),
+      onCheck: (answer, bottom) => {
+        const result = gradeComposition(answer, card);
+        const message = answer.trim() === '' ? 'まず一文、話すか入力してみましょう。' : result.patternUsed
+          ? '型が使えています。言い回しがお手本と違っても大丈夫です。'
+          : `使える型: ${card.patterns.join(' / ')}`;
+        const feedback = cardView.element.querySelector('.talk-feedback');
+        feedback.replaceChildren(node('p', message, { 'aria-live': 'polite' }), node('h2', 'お手本の答え'));
+        if (!result.patternUsed) {
+          const unit = UNITS.find(candidate => candidate.cards.some(item => item.id === card.id));
+          for (const frame of unit?.frames ?? []) feedback.append(renderFrame(frame.en));
+        }
+        for (const model of card.models) feedback.append(node('p',
+ model, { lang: 'en' }), button('お手本を聞く', () => playback.speak(model,
+          { rate: state.settings.rate })));
+        feedback.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        bottom.replaceChildren(rateRow());
+      }
+    });
+  }
+  wrapper.scroll.append(cardView.element);
+  return { element: wrapper.element, speechPanel, dispose() { cardView.dispose(); wrapper.dispose(); } };
 }

@@ -24,7 +24,6 @@ export function createRecorder({ mediaDevices, MediaRecorder, URL, Blob }) {
     }
     generation += 1;
     const request = generation;
-    pending = true;
     revokeUrl();
     chunks = [];
     if (recorder && recorder.state !== 'inactive') {
@@ -33,6 +32,7 @@ export function createRecorder({ mediaDevices, MediaRecorder, URL, Blob }) {
         return { ok: false, reason: 'aborted' };
       }
     }
+    pending = true;
     let acquired;
     try {
       acquired = await mediaDevices.getUserMedia({ audio: true });
@@ -88,9 +88,11 @@ export function createRecorder({ mediaDevices, MediaRecorder, URL, Blob }) {
     }
   };
   const stop = () => {
-    if (pending && !recorder) {
+    if (pending) {
       generation += 1;
       pending = false;
+      if (stream) stopTracks(stream);
+      stream = null;
       return Promise.resolve(null);
     }
     if (!recorder || recorder.state === 'inactive') {
@@ -115,10 +117,7 @@ export function createRecorder({ mediaDevices, MediaRecorder, URL, Blob }) {
   };
   const dispose = () => {
     disposed = true;
-    if (pending && !recorder) {
-      generation += 1;
-      pending = false;
-    }
+    if (pending) void stop();
     if (recorder && recorder.state !== 'inactive') {
       void stop();
     }

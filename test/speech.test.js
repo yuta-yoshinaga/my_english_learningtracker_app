@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRecognizer } from '../public/js/speech/recognizer.js';
-import { createSpeaker } from '../public/js/speech/speaker.js';
+import { createSpeaker, createSpeechPlayback } from '../public/js/speech/speaker.js';
 import { createRecorder } from '../public/js/speech/recorder.js';
+import { speechMessage } from '../public/js/ui/messages.js';
 
 function clock() {
   let nextId = 0;
@@ -107,6 +108,16 @@ test('speaker watchdog calls onEnd once, registers voice listener once, and cont
   assert.equal(broken.speak('x'), false);
 });
 
+test('shared playback stops capture before speaking', () => {
+  const calls = [];
+  const playback = createSpeechPlayback({
+    stopCapture: () => calls.push('stop'),
+    speaker: { speak: text => calls.push(text) }
+  });
+  playback.speak('model answer');
+  assert.deepEqual(calls, ['stop', 'model answer']);
+});
+
 test('recorder resolves after onstop, keeps tracks until flush, and revokes previous URLs', async () => {
   let recorder;
   let trackStops = 0;
@@ -157,10 +168,52 @@ test('recorder aborts pending permission and maps getUserMedia errors', async ()
   }
 });
 
+test('recorder cancels a second pending permission request after a completed recording', async () => {
+  let resolveMedia;
+  let next = 0;
+  let active;
+  const stopped = [];
+  class MediaRecorder {
+    static isTypeSupported() { return false; }
+    constructor() { active = this; this.state = 'inactive'; }
+    start() { this.state = 'recording'; }
+    stop() { this.state = 'inactive'; this.onstop?.(); }
+  }
+  const api = createRecorder({ mediaDevices: { getUserMedia: () => {
+    next++;
+    if (next === 1) return Promise.resolve({ getTracks: () => [{ stop() {} }] });
+    return new Promise(resolve => { resolveMedia = resolve; });
+  } }, MediaRecorder, URL, Blob });
+  await api.start();
+  const firstStop = api.stop();
+  active.ondataavailable({ data: new Blob(['one']) });
+  active.onstop();
+  await firstStop;
+  const pending = api.start();
+  await api.stop();
+  resolveMedia({ getTracks: () => [{ stop() { stopped.push(true); } }] });
+  assert.deepEqual(await pending, { ok: false, reason: 'aborted' });
+  assert.deepEqual(stopped, [true]);
+});
+
 test('recorder stops tracks when constructor throws', async () => {
   let stopped = 0;
   class BrokenRecorder { static isTypeSupported() { return false; } constructor() { throw Error(); } }
   const api = createRecorder({ mediaDevices: { getUserMedia: async () => ({ getTracks: () => [{ stop() { stopped++; } }] }) }, MediaRecorder: BrokenRecorder, URL, Blob });
   assert.deepEqual(await api.start(), { ok: false, reason: 'failed' });
   assert.equal(stopped, 1);
+});
+
+test('every emitted speech and recorder reason has a message and user abort is silent', () => {
+  const reasons = [
+    'unsupported', 'aborted', 'network', 'not-allowed', 'service-not-allowed',
+    'audio-capture', 'no-speech', 'timeout', 'recorder-failed',
+    'recorder-no-microphone', 'recorder-not-allowed', 'recorder-aborted', 'recorder-unsupported'
+  ];
+  for (const reason of reasons) {
+    assert.equal(typeof speechMessage(reason), 'string');
+    assert.notEqual(speechMessage(reason), speechMessage('unknown-emitted-reason'), reason);
+    assert.ok(reason.endsWith('aborted') || speechMessage(reason).length > 0, reason);
+  }
+  assert.equal(speechMessage('recorder-aborted'), '');
 });

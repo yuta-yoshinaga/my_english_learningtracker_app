@@ -1,25 +1,47 @@
-import { button, node, screen } from './dom.js';
+import { button, node } from './dom.js';
 import { renderFrame } from './frame.js';
 
-export function createTalkCard({ card, onSpeak, onCheck, speechPanel }) {
-  const view = screen('質問に答える', 'session-screen talk-screen');
+export function createTalkCard({ card, onSpeak, onCheck, speechPanel, bottomZone }) {
+  const element = node('section');
+  element.className = 'session-screen talk-screen';
+  element.append(node('h1', '質問に答える'));
   const question = node('p', card.questionEn);
   question.className = 'question-hero';
   question.lang = 'en';
-  view.element.append(question, button('質問を聞く', () => onSpeak(card.questionEn), 'text-button'));
+  const listens = node('div');
+  listens.className = 'talk-listen-row';
+  listens.append(button('質問を聞く', () => onSpeak(card.questionEn), 'text-button'));
   const japanese = node('p', card.questionJa);
   japanese.hidden = true;
-  view.element.append(button('日本語を見る', () => { japanese.hidden = !japanese.hidden; }, 'text-button'), japanese);
-  view.element.append(node('h2', '使える書き出し'));
-  for (const starter of card.starters) view.element.append(renderFrame(starter));
+  listens.append(button('日本語を見る', () => {
+    speechPanel.cancelCapture();
+    japanese.hidden = !japanese.hidden;
+  }, 'text-button'));
+  element.append(question, listens, japanese, node('h2', '使える書き出し'));
+  for (const starter of card.starters) element.append(renderFrame(starter));
   const input = node('textarea');
   input.setAttribute('aria-label', '英語の回答');
   input.maxLength = 1000;
-  view.element.append(input);
-  const bottom = node('nav');
+  input.setAttribute('autocapitalize', 'sentences');
+  input.setAttribute('autocomplete', 'off');
+  input.setAttribute('spellcheck', 'false');
+  input.lang = 'en';
+  input.addEventListener('focus', () => speechPanel.cancelCapture());
+  element.append(input);
+  const bottom = bottomZone ?? node('nav');
   bottom.className = 'bottom-zone';
-  bottom.append(button('確認する', () => onCheck(input.value, bottom), 'primary'));
-  bottom.append(speechPanel.element);
-  view.element.append(bottom);
-  return { element: view.element, setTranscript(text) { input.value = text; }, dispose() { speechPanel.dispose(); } };
+  const feedback = node('div');
+  feedback.className = 'talk-feedback';
+  element.append(feedback);
+  const confirm = button('確認する', () => {
+    speechPanel.cancelCapture();
+    onCheck(input.value, bottom);
+  }, 'secondary');
+  const controls = node('div');
+  controls.className = 'talk-bottom-row';
+  speechPanel.element.querySelector('.speech-sample-row').hidden = true;
+  speechPanel.element.querySelector('.speech-after-row').hidden = true;
+  controls.append(speechPanel.element, confirm);
+  bottom.append(controls);
+  return { element, bottom, input, setTranscript(text) { input.value = text; }, dispose() { speechPanel.dispose(); } };
 }

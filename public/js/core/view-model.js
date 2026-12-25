@@ -1,3 +1,6 @@
+import { diffWords, tokenize } from './text.js';
+import { matchPatternPositions } from './grade.js';
+
 const INTERVALS = [0, 1, 3, 7, 14, 30];
 
 export function nextIntervalCaption(rating, box = 0) {
@@ -16,25 +19,45 @@ export function parseGoal(value, fallback = 10) {
   return Math.min(100, Math.max(1, Math.round(number)));
 }
 
+export function updateSettings(state, changes) {
+  return { ...state, settings: { ...state.settings, ...changes } };
+}
+
 export function splitFrame(frame) {
   const source = String(frame ?? '');
-  return source.split('___').map((text, index) => ({ text, gapAfter: index < source.split('___').length - 1 }));
+  const parts = source.split(/___|\.\.\./);
+  return parts.map((text, index) => ({ text, gapAfter: index < parts.length - 1 }));
 }
 
 export function highlightPatternWords(sentence, pattern) {
   const words = String(sentence ?? '').match(/[A-Za-z0-9]+(?:['’][A-Za-z0-9]+)*/g) ?? [];
-  const literals = String(pattern ?? '').toLowerCase().replace(/[‘’]/g, "'").match(/[a-z0-9]+(?:'[a-z0-9]+)*/g) ?? [];
-  const normalized = words.map(word => word.toLowerCase().replace(/[’]/g, "'"));
+  const positions = matchPatternPositions(String(sentence ?? ''), String(pattern ?? '')) ?? [];
   const selected = new Set();
-  let cursor = 0;
-  for (const literal of literals) {
-    const found = normalized.indexOf(literal, cursor);
-    if (found >= 0) {
-      selected.add(found);
-      cursor = found + 1;
-    }
+  let tokenIndex = 0;
+  for (const [index, word] of words.entries()) {
+    const count = tokenize(word).length;
+    if (positions.some(position => position >= tokenIndex && position < tokenIndex + count)) selected.add(index);
+    tokenIndex += count;
   }
   return words.map((word, index) => ({ word, highlighted: selected.has(index) }));
+}
+
+export function markMissed(sentence, transcript) {
+  const source = String(sentence ?? '');
+  const words = source.match(/[A-Za-z0-9]+(?:['’][A-Za-z0-9]+)*[.,!?;:]*/g) ?? [];
+  const diff = diffWords(source, transcript);
+  const tokenMisses = [];
+  for (const part of diff) {
+    if (part.type !== 'extra') tokenMisses.push(part.type === 'missing');
+  }
+  let tokenIndex = 0;
+  return words.map(word => {
+    const clean = word.match(/^[A-Za-z0-9]+(?:['’][A-Za-z0-9]+)*/)?.[0] ?? word;
+    const count = tokenize(clean).length;
+    const missed = tokenMisses.slice(tokenIndex, tokenIndex + count).some(Boolean);
+    tokenIndex += count;
+    return { text: word, missed };
+  });
 }
 
 export function countsAsSpoken({ recognized = false, recorded = false } = {}) {
