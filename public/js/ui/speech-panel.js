@@ -6,7 +6,7 @@ const SERVICE_NOTICE = '音声認識にはAppleまたはGoogleのブラウザー
 let serviceNoticeShown = false;
 
 export function createSpeechPanel({ speaker, playback = speaker, recognizer, recorder, rate, text,
-  showSample = true, onTranscript, onRecorded }) {
+  showSample = true, recommendTypingOnly = false, onTranscript, onRecorded }) {
   const element = node('section');
   element.className = 'speech-panel';
   const status = node('p');
@@ -28,6 +28,10 @@ export function createSpeechPanel({ speaker, playback = speaker, recognizer, rec
   const controller = createSpeechController({ recognizer, recorder, speaker,
     onMode(mode, message = '') {
       if (!alive) return;
+      if (mode === 'starting') {
+        audio?.remove();
+        audio = null;
+      }
       primary.textContent = mode === 'listening' ? '止める' : '話す';
       primary.classList.toggle('is-active', mode === 'listening');
       primary.disabled = mode === 'starting' || mode === 'recording';
@@ -36,7 +40,11 @@ export function createSpeechPanel({ speaker, playback = speaker, recognizer, rec
         recordButton.classList.toggle('is-active', mode === 'starting' || mode === 'recording');
       }
       const isReasonCode = /^[a-z-]+$/.test(message);
-      status.textContent = isReasonCode ? speechMessage(message) : message;
+      status.textContent = isReasonCode
+        ? (recommendTypingOnly && (message === 'no-speech' || message === 'timeout')
+          ? (message === 'no-speech' ? '音声が聞こえませんでした。入力してみてください。' : '時間切れです。入力してみてください。')
+          : speechMessage(message))
+        : message;
     },
     onTranscript: result => {
       if (!alive) return;
@@ -83,7 +91,7 @@ export function createSpeechPanel({ speaker, playback = speaker, recognizer, rec
   return {
     element,
     cancel: () => controller.leave(),
-    cancelCapture: () => controller.leave(),
+    cancelCapture: () => controller.cancelCapture(),
     setText(message) { status.textContent = message; },
     dispose() { alive = false; controller.dispose(); }
   };

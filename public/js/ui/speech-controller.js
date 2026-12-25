@@ -48,7 +48,6 @@ export function createSpeechController({ recognizer, recorder, speaker, onMode =
     const attempt = transition('starting');
     const started = await recorder.start();
     if (disposed || token !== attempt || mode !== 'starting') {
-      void recorder.stop();
       return;
     }
     if (!started.ok) {
@@ -81,6 +80,10 @@ export function createSpeechController({ recognizer, recorder, speaker, onMode =
       speaker.speak(text, options);
     },
     leave() { transition('idle'); },
+    cancelCapture() {
+      if (mode === 'idle') return;
+      transition('idle', { stopSpeaker: false });
+    },
     dispose() { disposed = true; transition('idle'); }
   };
 }

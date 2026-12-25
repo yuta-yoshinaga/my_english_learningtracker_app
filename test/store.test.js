@@ -65,3 +65,22 @@ test('update keeps its in-memory state when the stored value is missing or inval
   assert.equal(store.update(state => state), true);
   assert.equal(store.get().settings.dailyGoal, 12);
 });
+
+test('failed saves keep newer memory as the base until persistence recovers', () => {
+  const data = new Map([['english-tracker-state-v1', JSON.stringify({ version: 1, cards: {}, days: {}, settings: { rate: 1, dailyGoal: 10 } })]]);
+  let canWrite = false;
+  const backing = { getItem: key => data.get(key) ?? null, setItem(key, value) {
+    if (!canWrite) throw Error('quota');
+    data.set(key, value);
+  } };
+  const store = createStore({ getStorage: () => backing, onWarning() {} });
+  assert.equal(store.update(state => ({ ...state, settings: { ...state.settings, dailyGoal: 27 } })), false);
+  assert.equal(store.refresh().settings.dailyGoal, 27);
+  assert.equal(store.update(state => ({ ...state, settings: { ...state.settings, rate: 1.4 } })), false);
+  assert.equal(store.get().settings.dailyGoal, 27);
+  assert.equal(store.get().settings.rate, 1.4);
+  canWrite = true;
+  assert.equal(store.save(store.get()), true);
+  data.set('english-tracker-state-v1', JSON.stringify({ version: 1, cards: {}, days: {}, settings: { rate: 1, dailyGoal: 5 } }));
+  assert.equal(store.refresh().settings.dailyGoal, 5);
+});

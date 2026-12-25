@@ -47,7 +47,7 @@ test('leaving while microphone permission is pending invalidates its attempt', a
   app.resolveStart({ ok: true });
   await starting;
   assert.equal(app.controller.mode, 'idle');
-  assert.ok(app.calls.filter(call => call === 'recorder.stop').length >= 2);
+  assert.equal(app.calls.filter(call => call === 'recorder.stop').length, 1);
 });
 
 test('play ends listening before speaking', () => {
@@ -101,4 +101,40 @@ test('stopping keeps what was already said', async () => {
   assert.deepEqual(heard, ['I think so']);
   assert.equal(aborted, false);
   assert.equal(controller.mode, 'idle');
+});
+
+test('late recording start never stops the newer shared recorder attempt', async () => {
+  let resolveFirst;
+  let resolveSecond;
+  let starts = 0;
+  let stops = 0;
+  const recorder = {
+    start() {
+      starts += 1;
+      return new Promise(resolve => { if (starts === 1) resolveFirst = resolve; else resolveSecond = resolve; });
+    },
+    stop() { stops += 1; return Promise.resolve(null); }
+  };
+  const controller = createSpeechController({ recognizer: {}, recorder, speaker: { cancel() {}, speak() {} } });
+  const first = controller.record();
+  controller.cancelCapture();
+  const second = controller.record();
+  const stopsAfterCancel = stops;
+  resolveFirst({ ok: false, reason: 'aborted' });
+  await first;
+  assert.equal(stops, stopsAfterCancel);
+  resolveSecond({ ok: true });
+  await second;
+  assert.equal(controller.mode, 'recording');
+  assert.equal(stops, stopsAfterCancel);
+});
+
+test('cancelCapture is inert while idle and leaves speaker playback alone', () => {
+  const app = setup();
+  app.controller.cancelCapture();
+  assert.deepEqual(app.calls, []);
+  app.controller.play('hello');
+  const before = app.calls.filter(call => call === 'speaker.cancel').length;
+  app.controller.cancelCapture();
+  assert.equal(app.calls.filter(call => call === 'speaker.cancel').length, before);
 });

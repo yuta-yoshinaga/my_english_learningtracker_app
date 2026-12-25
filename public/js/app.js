@@ -1,5 +1,5 @@
 import { ALL_CARDS, UNITS, findCard } from './content/index.js';
-import { review } from './core/progress.js';
+import { localDay, review } from './core/progress.js';
 import { createSessionFlow } from './core/session-flow.js';
 import { createStore } from './store.js';
 import { createRecognizer } from './speech/recognizer.js';
@@ -10,12 +10,6 @@ import { createAppScreens } from './ui/app-screens.js';
 
 const app = document.querySelector('#app');
 const notice = document.querySelector('#notice');
-const store = createStore({ getStorage: () => globalThis.localStorage, onWarning: showNotice });
-const speaker = createSpeaker({ synthesis: globalThis.speechSynthesis,
-  Utterance: globalThis.SpeechSynthesisUtterance, setTimeout, clearTimeout });
-const recognizer = createRecognizer({ Recognition: globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition,
-  setTimeout, clearTimeout });
-const recorder = createRecorder({ mediaDevices: navigator.mediaDevices, MediaRecorder: globalThis.MediaRecorder, URL, Blob });
 let flow = null;
 let currentScreen = null;
 let activeCard = null;
@@ -23,13 +17,21 @@ let activeSpeechPanel = null;
 let spoken = false;
 let sessionResults = { again: 0, good: 0, easy: 0 };
 let renderedHash = '';
+let renderedState = '';
+let renderedDay = '';
 let storageWarningVisible = false;
+let refreshing = false;
+const store = createStore({ getStorage: () => globalThis.localStorage, onWarning: showNotice,
+  onRecovery: () => { storageWarningVisible = false; } });
+const speaker = createSpeaker({ synthesis: globalThis.speechSynthesis,
+  Utterance: globalThis.SpeechSynthesisUtterance, setTimeout, clearTimeout });
+const recognizer = createRecognizer({ Recognition: globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition,
+  setTimeout, clearTimeout });
+const recorder = createRecorder({ mediaDevices: navigator.mediaDevices, MediaRecorder: globalThis.MediaRecorder, URL, Blob });
 const playback = createSpeechPlayback({ speaker, stopCapture: () => activeSpeechPanel?.cancelCapture() });
 
 function showNotice(message) {
   const storageMessage = message.startsWith('保存領域') || message.startsWith('保存データ');
-  const importStorageMessage = message.includes('この端末には保存できませんでした');
-  if (storageWarningVisible && !storageMessage && !importStorageMessage) return;
   if (storageMessage) storageWarningVisible = true;
   notice.querySelector('span').textContent = message;
   notice.hidden = false;
@@ -48,7 +50,9 @@ function show(screen) {
   dispose();
   currentScreen = screen;
   app.replaceChildren(screen.element);
-  screen.element.querySelector('h1')?.focus();
+  if (!refreshing) screen.element.querySelector('h1')?.focus();
+  renderedState = store.export();
+  renderedDay = localDay(new Date());
 }
 function rate(rating) {
   if (!flow || !activeCard || !flow.rate(rating, activeCard.id)) return;
@@ -96,9 +100,19 @@ function render() {
 window.addEventListener('hashchange', render);
 function refreshVisibleScreen() {
   store.refresh();
+  const day = localDay(new Date());
+  const state = store.export();
+  if (state === renderedState && day === renderedDay) return;
   const path = location.hash.slice(1) || '/';
-  if (path === '/') screens.home();
-  else if (path === '/result' && flow?.finished()) screens.result();
+  const scroll = document.querySelector('.screen-scroll');
+  const scrollTop = scroll?.scrollTop ?? 0;
+  refreshing = true;
+  try {
+    if (path === '/') screens.home();
+    else if (path === '/result' && flow?.finished()) screens.result();
+    const nextScroll = document.querySelector('.screen-scroll');
+    if (nextScroll) nextScroll.scrollTop = scrollTop;
+  } finally { refreshing = false; }
 }
 window.addEventListener('storage', refreshVisibleScreen);
 window.addEventListener('pageshow', refreshVisibleScreen);
