@@ -57,7 +57,9 @@ export function createSpeechController({ recognizer, recorder, speaker, onMode =
       handle.result.then(result => {
       if (disposed || token !== attempt || mode !== 'listening') return;
       recognition = null;
-      if (!result.ok) onSpeechEvent('deaf', { reason: result.reason });
+      if (!result.ok && ['no-result', 'no-start', 'timeout'].includes(result.reason)) {
+        onSpeechEvent('deaf', { reason: result.reason });
+      }
       mode = 'idle';
       onMode(mode, result.ok ? '' : result.reason);
       if (result.ok) onTranscript(result.transcript);

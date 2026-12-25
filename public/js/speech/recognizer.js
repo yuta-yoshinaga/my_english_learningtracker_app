@@ -6,6 +6,7 @@ export function createRecognizer({
   Recognition,
   setTimeout: later = globalThis.setTimeout,
   clearTimeout: clear = globalThis.clearTimeout,
+  now = () => Date.now(),
   getStoredSuccess = () => {
     try { return globalThis.localStorage?.getItem('english-tracker-speech-ok') === '1'; } catch { return false; }
   },
@@ -117,7 +118,7 @@ export function createRecognizer({
         if (settled || active !== instance) return;
         if (!didStart) {
           didStart = true;
-          startedAt = Date.now();
+          startedAt = now();
           clearTimer(startupTimer);
           startupTimer = null;
           emit(name, { attempt });
@@ -129,10 +130,29 @@ export function createRecognizer({
             try { instance.abort(); } catch {}
             settle(transcript ? { ok: true, transcript } : { ok: false, reason: 'timeout' });
           }, 20000);
+          resultTimer = schedule(() => {
+            emit('timeout', { reason: 'no-result' });
+            detach(instance);
+            active = null;
+            try { instance.abort(); } catch {}
+            settle(transcript ? { ok: true, transcript } : { ok: false, reason: 'no-result' });
+          }, name === 'onspeechstart' ? 12000 : 6000);
           return;
         }
         emit(name, { attempt });
-        if (name === 'onspeechstart') speechStarted = true;
+        if (name === 'onspeechstart' && !speechStarted) {
+          speechStarted = true;
+          if (!sawResult && resultTimer !== null) {
+            clearTimer(resultTimer);
+            resultTimer = schedule(() => {
+              emit('timeout', { reason: 'no-result' });
+              detach(instance);
+              active = null;
+              try { instance.abort(); } catch {}
+              settle(transcript ? { ok: true, transcript } : { ok: false, reason: 'no-result' });
+            }, Math.max(0, 12000 - (now() - startedAt)));
+          }
+        }
       };
       instance.onstart = () => markStarted('onstart');
       instance.onaudiostart = () => markStarted('onaudiostart');
@@ -169,7 +189,7 @@ export function createRecognizer({
         active = null;
         try { instance.abort(); } catch {}
         if (NEVER_RETRY_ERRORS.has(reason)) { settle({ ok: false, reason }); return; }
-        if (!didStart || (reason === 'aborted' && Date.now() - startedAt <= 1500)) {
+        if (!didStart || (reason === 'aborted' && now() - startedAt <= 1500)) {
           retry(reason);
           return;
         }
@@ -181,7 +201,7 @@ export function createRecognizer({
         clearAttemptTimers();
         if (cancelled) { settle(transcript ? { ok: true, transcript } : { ok: false, reason: 'no-speech' }); return; }
         if (!didStart) { detach(instance); active = null; retry('no-start'); return; }
-        if (!transcript && Date.now() - startedAt <= 1500) {
+        if (!transcript && now() - startedAt <= 1500) {
           detach(instance);
           active = null;
           retry('aborted');

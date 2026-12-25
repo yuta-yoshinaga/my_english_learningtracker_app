@@ -16,6 +16,84 @@ function clock() {
   };
 }
 
+function advancingClock() {
+  let now = 0;
+  let nextId = 0;
+  const jobs = new Map();
+  return {
+    now: () => now,
+    setTimeout(fn, ms) { const id = ++nextId; jobs.set(id, { fn, at: now + ms }); return id; },
+    clearTimeout(id) { jobs.delete(id); },
+    advance(ms) {
+      const end = now + ms;
+      while (true) {
+        const next = [...jobs.entries()].filter(([, job]) => job.at <= end)
+          .sort((a, b) => a[1].at - b[1].at)[0];
+        if (!next) break;
+        const [id, job] = next;
+        jobs.delete(id);
+        now = job.at;
+        job.fn();
+      }
+      now = end;
+    }
+  };
+}
+
+async function resultIfSettled(handle) {
+  return Promise.race([handle.result, Promise.resolve(Symbol.for('pending'))]);
+}
+
+test('recognizer gives silence six seconds, or twelve after speech start, from first start', async () => {
+  const time = advancingClock();
+  let instance;
+  class Recognition { constructor() { instance = this; } start() {} abort() {} }
+  const handle = createRecognizer({ Recognition, ...time }).listen();
+  instance.onstart();
+  instance.onaudiostart();
+  time.advance(5999);
+  assert.equal(await resultIfSettled(handle), Symbol.for('pending'));
+  time.advance(1);
+  assert.deepEqual(await resultIfSettled(handle), { ok: false, reason: 'no-result' });
+  handle.abort();
+
+  const speechTime = advancingClock();
+  const speechHandle = createRecognizer({ Recognition, ...speechTime }).listen();
+  instance.onstart();
+  speechTime.advance(5000);
+  instance.onspeechstart();
+  speechTime.advance(6999);
+  assert.equal(await resultIfSettled(speechHandle), Symbol.for('pending'));
+  speechTime.advance(1);
+  assert.deepEqual(await resultIfSettled(speechHandle), { ok: false, reason: 'no-result' });
+  speechHandle.abort();
+});
+
+test('interim silence gets four seconds and repeated interim results retain the twenty second cap', async () => {
+  const time = advancingClock();
+  let instance;
+  class Recognition { constructor() { instance = this; } start() {} abort() {} }
+  const handle = createRecognizer({ Recognition, ...time }).listen();
+  instance.onstart();
+  instance.onresult({ results: [Object.assign([{ transcript: 'interim' }], { isFinal: false })] });
+  time.advance(3999);
+  assert.equal(await resultIfSettled(handle), Symbol.for('pending'));
+  time.advance(1);
+  assert.deepEqual(await resultIfSettled(handle), { ok: true, transcript: 'interim' });
+  handle.abort();
+
+  const totalTime = advancingClock();
+  const second = createRecognizer({ Recognition, ...totalTime }).listen();
+  instance.onstart();
+  for (let i = 1; i <= 6; i++) {
+    totalTime.advance(3000);
+    instance.onresult({ results: [Object.assign([{ transcript: `words ${i}` }], { isFinal: false })] });
+  }
+  totalTime.advance(2000);
+  assert.deepEqual(await resultIfSettled(second), { ok: true, transcript: 'words 6' });
+  second.abort();
+});
+
 test('recognizer returns transcript at limit and on ordinary error', async () => {
   const time = clock();
   let instance;
