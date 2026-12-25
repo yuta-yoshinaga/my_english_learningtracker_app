@@ -61,17 +61,12 @@ export function createPhraseCard({ card, reviewed, onTranscript, onRate, onSkipR
       actions.append(confirm);
     }
   }, 'text-button');
-  const after = actions.querySelector('.speech-after-row');
-  after.append(button('話さずに評価する', onSkipRate, 'text-button'), keyboard);
   actions.prepend(speechPanel.element);
+  speechPanel.element.querySelector('.speech-after-row').append(keyboard);
   let attempt = null;
   const attemptRatings = () => {
     actions.querySelector('.speech-after-row')?.replaceChildren();
-    const row = onRate();
-    row.append(button('もう一度話す', () => {
-      speechPanel.element.querySelector('.speech-speak-row button')?.click();
-    }, 'rating-button retry-button'));
-    return row;
+    return onRate();
   };
   cardApi = {
     element,

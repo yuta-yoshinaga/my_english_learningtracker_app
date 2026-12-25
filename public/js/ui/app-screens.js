@@ -9,6 +9,11 @@ import { createResult } from './result.js';
 import { node } from './dom.js';
 
 export function createAppScreens({ store, show, showNotice, go, start, results, playback, refreshSettings }) {
+  const startDaily = () => {
+    const state = store.get();
+    const ids = buildSession({ cards: ALL_CARDS, state, today: localDay(new Date()), size: 10, rng: Math.random });
+    start(ids.length ? ids : buildExtraSession(ALL_CARDS, state, 10));
+  };
   const home = () => {
     const state = store.get();
     const today = localDay(new Date());
@@ -18,7 +23,7 @@ export function createAppScreens({ store, show, showNotice, go, start, results, 
     show(createHome({ units: UNITS, summary: totals, goal: parseGoal(state.settings.dailyGoal),
       backupReminder: shouldRemindBackup(reviews, store.lastExportedAt()),
       onSettings: () => go('/settings'),
-      onStart: () => start(buildSession({ cards: ALL_CARDS, state, today, size: 10, rng: Math.random })),
+      onStart: startDaily,
       onUnit: id => go(`/unit/${id}`)
     }));
   };
@@ -30,15 +35,10 @@ export function createAppScreens({ store, show, showNotice, go, start, results, 
     const state = store.get();
     const today = localDay(new Date());
     const totals = summary(state, ALL_CARDS.map(card => card.id), today);
-    const onAgain = () => {
-      const current = store.get();
-      const ids = buildSession({ cards: ALL_CARDS, state: current, today, size: 10, rng: Math.random });
-      start(ids.length ? ids : buildExtraSession(ALL_CARDS, current, 10));
-    };
     show(createResult({ count: Object.values(results()).reduce((sum, value) => sum + value, 0),
       good: results().good + results().easy, again: results().again, streak: totals.streak,
       dueTomorrow: ALL_CARDS.filter(card => state.cards[card.id]?.dueDay === localDay(new Date(Date.now() + 86400000))).length,
-      onAgain, onHome: () => go('/')
+      onAgain: startDaily, onHome: () => go('/')
     }));
   };
   const exportData = () => {

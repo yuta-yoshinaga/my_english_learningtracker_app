@@ -55,20 +55,27 @@ export function createSessionCard({ card, state, position, speaker,
       onSpeak: text => playback.speak(text, { rate: state.settings.rate }),
       onCheck: (answer, bottom) => {
         const result = gradeComposition(answer, card);
-        const message = answer.trim() === '' ? 'まず一文、話すか入力してみましょう。' : result.patternUsed
-          ? '型が使えています。言い回しがお手本と違っても大丈夫です。'
-          : `使える型: ${card.patterns.join(' / ')}`;
         const feedback = cardView.element.querySelector('.talk-feedback');
-        feedback.replaceChildren(node('p', message, { 'aria-live': 'polite' }), node('h2', 'お手本の答え'));
+        if (answer.trim() === '') {
+          feedback.replaceChildren(node('p', 'まず一文、話すか入力してみましょう。', { 'aria-live': 'polite' }));
+          return;
+        }
+        const message = result.patternUsed
+          ? '型が使えています。言い回しがお手本と違っても大丈夫です。'
+          : '下の型を使って、もう一度言ってみましょう。';
+        feedback.replaceChildren(node('p', message, { 'aria-live': 'polite' }));
         if (!result.patternUsed) {
           const unit = UNITS.find(candidate => candidate.cards.some(item => item.id === card.id));
           for (const frame of unit?.frames ?? []) feedback.append(renderFrame(frame.en));
         }
-        for (const model of card.models) feedback.append(node('p',
- model, { lang: 'en' }), button('お手本を聞く', () => playback.speak(model,
-          { rate: state.settings.rate })));
+        feedback.append(node('h2', 'お手本の答え'));
+        for (const model of card.models) {
+          const listen = button('お手本を聞く', () => playback.speak(model, { rate: state.settings.rate }));
+          feedback.append(node('p', model, { lang: 'en' }), listen);
+        }
         feedback.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-        bottom.replaceChildren(rateRow());
+        bottom.querySelector('.rating-row')?.remove();
+        bottom.append(rateRow());
       }
     });
   }
