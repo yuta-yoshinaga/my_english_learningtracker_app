@@ -26,6 +26,8 @@ const store = createStore({ getStorage: () => globalThis.localStorage, onWarning
 const speaker = createSpeaker({ synthesis: globalThis.speechSynthesis,
   Utterance: globalThis.SpeechSynthesisUtterance, setTimeout, clearTimeout });
 const recognizer = createRecognizer({ Recognition: globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition,
+  playCue: () => speaker.cue(),
+  cancelCue: () => speaker.cancelCue(),
   setTimeout, clearTimeout });
 const recorder = createRecorder({ mediaDevices: navigator.mediaDevices, MediaRecorder: globalThis.MediaRecorder, URL, Blob });
 const playback = createSpeechPlayback({ speaker, stopCapture: () => activeSpeechPanel?.cancelCapture() });

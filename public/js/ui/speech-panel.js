@@ -26,6 +26,7 @@ export function createSpeechPanel({ speaker, playback = speaker, recognizer, rec
   let primary;
   let recordButton;
   let ownButton;
+  let sampleButton;
   let recordedUrl = null;
   let audioPlaying = false;
 
@@ -37,6 +38,7 @@ export function createSpeechPanel({ speaker, playback = speaker, recognizer, rec
       primary.disabled = mode === 'starting' || mode === 'recording';
       if (recordButton) {
         recordButton.textContent = mode === 'starting' || mode === 'recording' ? '録音を止める' : recordedUrl ? '録音し直す' : '録音する';
+        recordButton.setAttribute('aria-label', recordButton.textContent);
         recordButton.classList.toggle('is-active', mode === 'starting' || mode === 'recording');
       }
       const isReasonCode = /^[a-z-]+$/.test(message);
@@ -48,6 +50,8 @@ export function createSpeechPanel({ speaker, playback = speaker, recognizer, rec
         status.replaceChildren(document.createTextNode(text));
         if (message !== 'aborted') status.append(node('small', `（コード: ${message}）`));
       } else status.textContent = message;
+      status.hidden = status.textContent === '';
+      explain.hidden = explain.textContent === '';
     },
     onTranscript: result => {
       if (!alive) return;
@@ -64,7 +68,17 @@ export function createSpeechPanel({ speaker, playback = speaker, recognizer, rec
       audio.src = url;
       ownButton.hidden = false;
       recordButton.textContent = '録音し直す';
+      recordButton.setAttribute('aria-label', '録音し直す');
+      ownButton.textContent = '自分の声';
+      ownButton.setAttribute('aria-label', '自分の声を聞く');
+      sampleButton && (sampleButton.textContent = 'お手本');
+      sampleButton?.setAttribute('aria-label', 'お手本を聞く');
+      ownButton.classList.add('compact-speech-button');
+      recordButton.classList.add('compact-speech-button');
+      sampleButton?.classList.add('compact-speech-button');
+      sampleRow.append(ownButton);
       status.textContent = '録音しました。「自分の声を聞く」で確認できます。';
+      status.hidden = false;
     },
     playbackActive: () => Boolean(audio && !audio.paused),
     onStopPlayback: () => { if (audio && !audio.paused) { audio.pause(); audio.currentTime = 0; audioPlaying = false; recordSpeechEvent('playback ended', { source: 'recording', reason: 'stopped' }); if (ownButton) ownButton.textContent = '自分の声を聞く'; } }
@@ -86,13 +100,19 @@ export function createSpeechPanel({ speaker, playback = speaker, recognizer, rec
     catch { playbackFailed(); }
   }, 'secondary');
   ownButton.hidden = true;
+  ownButton.setAttribute('aria-label', '自分の声を聞く');
   if (!speaker.supported) explain.textContent = 'このブラウザーは読み上げに対応していません。';
-  if (speaker.supported && showSample) sampleRow.append(button('お手本を聞く', () => play(text), 'secondary'));
+  if (speaker.supported && showSample) {
+    sampleButton = button('お手本を聞く', () => play(text), 'secondary');
+    sampleButton.setAttribute('aria-label', 'お手本を聞く');
+    sampleRow.append(sampleButton);
+  }
   if (recorder.supported) {
     recordButton = button('録音する', () => {
       if (controller.mode === 'recording') void controller.finishRecording();
       else void controller.record();
     }, 'secondary');
+    recordButton.setAttribute('aria-label', '録音する');
     sampleRow.append(recordButton);
   } else {
     explain.textContent += ' 録音に対応していません。';
@@ -111,7 +131,6 @@ export function createSpeechPanel({ speaker, playback = speaker, recognizer, rec
   speakRow.append(primary);
   afterRow.append(button('話さずに評価する', () => element.dispatchEvent(new CustomEvent('skip-rating')), 'text-button'));
   element.append(status, explain);
-  if (showSample) element.append(ownButton);
   element.append(sampleRow, speakRow, afterRow);
   return {
     element,

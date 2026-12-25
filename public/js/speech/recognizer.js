@@ -1,107 +1,422 @@
 import { recordSpeechEvent } from './diagnostics.js';
 
-/** Recognition attempts are fresh instances; one tap can spend one automatic retry. */
-export function createRecognizer({ Recognition, setTimeout: later = globalThis.setTimeout,
-  clearTimeout: clear = globalThis.clearTimeout, getStoredSuccess = () => {
-    try { return globalThis.localStorage?.getItem('english-tracker-speech-ok') === '1'; } catch { return false; }
-  }, setStoredSuccess = () => {
-    try { globalThis.localStorage?.setItem('english-tracker-speech-ok', '1'); } catch {}
-  } } = {}) {
+const RETRYABLE_TERMINAL_ERRORS = new Set(['no-speech', 'aborted']);
+const NEVER_RETRY_ERRORS = new Set(['not-allowed', 'service-not-allowed', 'audio-capture']);
+
+export function createRecognizer({
+  Recognition,
+  playCue = async () => false,
+  cancelCue = () => {},
+  setTimeout: later = globalThis.setTimeout,
+  clearTimeout: clear = globalThis.clearTimeout,
+  getStoredSuccess = () => {
+    try {
+      return globalThis.localStorage?.getItem('english-tracker-speech-ok') === '1';
+    } catch {
+      return false;
+    }
+  },
+  setStoredSuccess = () => {
+    try {
+      globalThis.localStorage?.setItem('english-tracker-speech-ok', '1');
+    } catch {}
+  }
+} = {}) {
   let closing = false;
-  let active = null;
-  let closingTimer = null;
   let closingInstance = null;
+  let closingTimer = null;
+  let needsCue = false;
+
+  function clearClosing() {
+    if (closingTimer !== null) {
+      clear(closingTimer);
+      closingTimer = null;
+    }
+    closing = false;
+    closingInstance = null;
+  }
 
   function listen({ onInterim = () => {}, onEvent = () => {} } = {}) {
-    if (closingTimer !== null) { clear(closingTimer); closingTimer = null; try { closingInstance?.abort(); } catch {} closingInstance = null; closing = false; }
-    let settled = false, transcript = '', retries = 0, attempt = 0, stopRequested = false, totalLimitScheduled = false;
-    let timers = new Set(), resolveResult, stopTimer = null;
+    const delayedForClosing = closingTimer !== null;
+    if (closingTimer !== null) {
+      try {
+        closingInstance?.abort();
+      } catch {}
+      clearClosing();
+    }
+
+    let settled = false;
+    let cancelled = false;
+    let transcript = '';
+    let recoveryUsed = false;
+    let active = null;
+    let attempt = 0;
+    const timers = new Set();
+    let resolveResult;
     const result = new Promise(resolve => { resolveResult = resolve; });
-    const emit = (name, detail = {}) => { recordSpeechEvent(name, detail); onEvent(name, detail); };
-    const laterTracked = (fn, ms) => {
-      const id = later(() => { timers.delete(id); fn(); }, ms);
-      timers.add(id); return id;
-    };
-    const clearTimer = id => { if (id !== null && timers.delete(id)) clear(id); };
-    const clearTimers = () => { for (const id of timers) clear(id); timers.clear(); };
-    const settle = value => { if (settled) return; settled = true; clearTimers(); stopTimer = null;
-      if (active) active.onstart = active.onaudiostart = active.onspeechstart = active.onresult = active.onerror = active.onend = null;
-      active = null; resolveResult(value); };
-    const retry = (reason, delay = 300) => {
-      if (settled || stopRequested || retries >= 1) { settle(transcript ? { ok: true, transcript } : { ok: false, reason }); return; }
-      retries++; emit('retry', { reason, attempt: attempt + 1 });
-      laterTracked(() => startAttempt(), delay);
-    };
-    const startAttempt = () => {
-      if (settled) return;
-      attempt++;
-      if (typeof Recognition !== 'function') { settle({ ok: false, reason: 'unsupported' }); return; }
+
+    function emit(name, detail = {}) {
+      recordSpeechEvent(name, detail);
+      onEvent(name, detail);
+    }
+
+    function schedule(callback, ms) {
+      let id;
+      id = later(() => {
+        timers.delete(id);
+        callback();
+      }, ms);
+      timers.add(id);
+      return id;
+    }
+
+    function clearTimer(id) {
+      if (id !== null && timers.delete(id)) {
+        clear(id);
+      }
+    }
+
+    function clearTimers() {
+      for (const id of timers) {
+        clear(id);
+      }
+      timers.clear();
+    }
+
+    function detach(instance) {
+      instance.onstart = null;
+      instance.onaudiostart = null;
+      instance.onspeechstart = null;
+      instance.onresult = null;
+      instance.onerror = null;
+      instance.onend = null;
+    }
+
+    function settle(value) {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      clearTimers();
+      if (active) {
+        detach(active);
+        active = null;
+      }
+      resolveResult(value);
+    }
+
+    function closeAttempt(instance) {
+      if (active === instance) {
+        active = null;
+      }
+      detach(instance);
+    }
+
+    function scheduleClosingCleanup(instance) {
+      closing = true;
+      closingInstance = instance;
+      closingTimer = later(() => {
+        clearClosing();
+        try {
+          instance.abort();
+        } catch {}
+      }, 1000);
+      instance.onend = clearClosing;
+    }
+
+    function finishTranscript(instance) {
+      closeAttempt(instance);
+      scheduleClosingCleanup(instance);
+      settle(transcript ? { ok: true, transcript } : { ok: false, reason: 'no-speech' });
+    }
+
+    function stopAttempt(instance) {
+      try {
+        instance.abort();
+      } catch {}
+      closeAttempt(instance);
+    }
+
+    async function recover(reason) {
+      if (settled || cancelled) {
+        return;
+      }
+      if (recoveryUsed) {
+        settle({ ok: false, reason });
+        return;
+      }
+      recoveryUsed = true;
+      emit('retry', { reason, attempt: attempt + 1 });
+      emit('cue start');
+      let cueEnded = false;
+      try {
+        cueEnded = await playCue();
+      } catch {}
+      if (settled || cancelled) {
+        return;
+      }
+      emit(cueEnded ? 'cue end' : 'cue failed');
+      emit('wait', { ms: 200 });
+      await new Promise(resolve => schedule(resolve, 200));
+      if (settled || cancelled) {
+        return;
+      }
+      emit('recovered', { attempt: attempt + 1 });
+      startAttempt(true);
+    }
+
+    function timeoutAttempt(instance, reason) {
+      if (settled || active !== instance) {
+        return;
+      }
+      if (transcript) {
+        stopAttempt(instance);
+        settle({ ok: true, transcript });
+        return;
+      }
+      emit('timeout', { reason });
+      stopAttempt(instance);
+      void recover(reason);
+    }
+
+    function startAttempt(recovered = false) {
+      if (settled || cancelled) {
+        return;
+      }
+      if (typeof Recognition !== 'function') {
+        settle({ ok: false, reason: 'unsupported' });
+        return;
+      }
+      attempt += 1;
       let instance;
-      try { instance = new Recognition(); } catch { settle({ ok: false, reason: 'aborted' }); return; }
+      try {
+        instance = new Recognition();
+      } catch {
+        settle({ ok: false, reason: 'aborted' });
+        return;
+      }
       active = instance;
-      instance.lang = 'en-US'; instance.continuous = false; instance.interimResults = true; instance.maxAlternatives = 1;
-      let didStart = false, sawResult = false, startedAt = 0;
-      let startupTimer = null, resultTimer = null;
-      const detach = () => { instance.onstart = instance.onaudiostart = instance.onspeechstart = instance.onresult = instance.onerror = instance.onend = null; };
-      const endClose = () => { if (active === instance) active = null; closing = false; };
-      const markStarted = name => {
-        if (name === 'onstart') setStoredSuccess();
+      instance.lang = 'en-US';
+      instance.continuous = false;
+      instance.interimResults = true;
+      instance.maxAlternatives = 1;
+      let didStart = false;
+      let sawResult = false;
+      let speechExtended = false;
+      let startedAt = 0;
+      let startupTimer = null;
+      let resultTimer = null;
+      let totalTimer = null;
+
+      function clearAttemptTimers() {
+        clearTimer(startupTimer);
+        clearTimer(resultTimer);
+        clearTimer(totalTimer);
+        startupTimer = null;
+        resultTimer = null;
+        totalTimer = null;
+      }
+
+      function markStarted(name) {
+        if (settled || active !== instance) {
+          return;
+        }
         if (!didStart) {
-          didStart = true; startedAt = Date.now(); emit(name);
-          clearTimer(startupTimer); startupTimer = null;
-          if (!totalLimitScheduled) { totalLimitScheduled = true; laterTracked(() => { if (settled) return; try { instance.abort(); } catch {} settle(transcript ? { ok: true, transcript } : { ok: false, reason: 'timeout' }); }, 20000); }
-          resultTimer = laterTracked(() => { if (settled || active !== instance || sawResult) return; emit('timeout', { reason: 'no-result' }); try { instance.abort(); } catch {} settle({ ok: false, reason: 'no-result' }); }, 10000);
-        } else emit(name);
-      };
+          didStart = true;
+          startedAt = Date.now();
+          clearTimer(startupTimer);
+          startupTimer = null;
+          emit(name, { attempt });
+          resultTimer = schedule(() => {
+            clearAttemptTimers();
+            timeoutAttempt(instance, 'no-result');
+          }, recovered ? 10000 : 6000);
+          totalTimer = schedule(() => {
+            clearAttemptTimers();
+            timeoutAttempt(instance, 'timeout');
+          }, 20000);
+          return;
+        }
+        emit(name, { attempt });
+        if (name === 'onspeechstart' && !speechExtended) {
+          speechExtended = true;
+          clearTimer(resultTimer);
+          resultTimer = schedule(() => {
+            clearAttemptTimers();
+            timeoutAttempt(instance, 'no-result');
+          }, Math.max(0, 12000 - (Date.now() - startedAt)));
+        }
+      }
+
       instance.onstart = () => markStarted('onstart');
       instance.onaudiostart = () => markStarted('onaudiostart');
-      instance.onspeechstart = () => markStarted('onspeechstart');
+      instance.onspeechstart = () => {
+        if (!didStart) {
+          markStarted('onspeechstart');
+          return;
+        }
+        markStarted('onspeechstart');
+      };
       instance.onresult = event => {
-        if (settled) return;
-        if (!didStart) { didStart = true; startedAt = Date.now(); clearTimer(startupTimer); startupTimer = null;
-          if (!totalLimitScheduled) { totalLimitScheduled = true; laterTracked(() => { if (settled) return; try { instance.abort(); } catch {} settle(transcript ? { ok: true, transcript } : { ok: false, reason: 'timeout' }); }, 20000); } }
-        sawResult = true; clearTimer(resultTimer); resultTimer = null;
+        if (settled || active !== instance) {
+          return;
+        }
+        if (!didStart) {
+          markStarted('onstart');
+        }
+        sawResult = true;
+        setStoredSuccess();
+        if (recovered) {
+          needsCue = true;
+        }
+        clearTimer(resultTimer);
+        resultTimer = null;
         const rows = Array.from(event.results || []);
         const next = rows.map(row => row[0]?.transcript || '').join(' ').trim();
-        if (next) transcript = next;
+        if (next) {
+          transcript = next;
+        }
         emit('result', { characters: transcript.length, isFinal: rows.some(row => row.isFinal) });
         onInterim(transcript);
-        if (rows.some(row => row.isFinal)) { try { instance.stop(); } catch {} closing = true; settle(transcript ? { ok: true, transcript } : { ok: false, reason: 'no-speech' });
-          closing = true; closingInstance = instance;
-          closingTimer = later(() => { closingTimer = null; closing = false; closingInstance = null; try { instance.abort(); } catch {} }, 1000);
-          instance.onend = () => { if (closingTimer !== null) clear(closingTimer); closingTimer = null; closing = false; closingInstance = null; };
+        if (rows.some(row => row.isFinal)) {
+          try {
+            instance.stop();
+          } catch {}
+          finishTranscript(instance);
         }
       };
       instance.onerror = event => {
-        if (settled) return;
-        const reason = event.error || 'network'; emit('error', { code: reason });
-        clearTimer(startupTimer); clearTimer(resultTimer);
-        if (!transcript && !stopRequested && (!didStart || ((reason === 'no-speech' || reason === 'aborted') && didStart && Date.now() - startedAt < 1500))) {
-          detach(); retry(reason); return;
+        if (settled || active !== instance) {
+          return;
         }
-        settle(transcript && reason !== 'not-allowed' && reason !== 'service-not-allowed' ? { ok: true, transcript } : { ok: false, reason });
+        const reason = event.error || 'network';
+        emit('error', { code: reason });
+        clearAttemptTimers();
+        if (NEVER_RETRY_ERRORS.has(reason)) {
+          stopAttempt(instance);
+          settle({ ok: false, reason });
+          return;
+        }
+        if (!transcript && !cancelled && (!didStart || RETRYABLE_TERMINAL_ERRORS.has(reason))) {
+          stopAttempt(instance);
+          void recover(reason);
+          return;
+        }
+        closeAttempt(instance);
+        settle(transcript ? { ok: true, transcript } : { ok: false, reason });
       };
       instance.onend = () => {
-        emit('end'); clearTimer(startupTimer); clearTimer(resultTimer);
-        if (settled) { endClose(); return; }
-        if (!transcript && !stopRequested && didStart && Date.now() - startedAt < 1500) { detach(); retry('no-speech'); return; }
+        if (settled || active !== instance) {
+          return;
+        }
+        emit('end', { attempt });
+        clearAttemptTimers();
+        if (!transcript && !cancelled && didStart && !sawResult) {
+          closeAttempt(instance);
+          void recover('no-speech');
+          return;
+        }
+        closeAttempt(instance);
         settle(transcript ? { ok: true, transcript } : { ok: false, reason: 'no-speech' });
       };
+
       const startupMs = getStoredSuccess() ? 3000 : 45000;
-      startupTimer = laterTracked(() => {
-        if (settled || didStart || active !== instance) return;
-        emit('timeout', { reason: 'no-start' }); try { instance.abort(); } catch {} detach();
-        if (retries === 0) retry('no-start'); else settle({ ok: false, reason: 'no-start' });
+      startupTimer = schedule(() => {
+        if (settled || didStart || active !== instance) {
+          return;
+        }
+        clearAttemptTimers();
+        emit('timeout', { reason: 'no-start' });
+        stopAttempt(instance);
+        void recover('no-start');
       }, startupMs);
-      emit('start', { attempt });
-      try { instance.start(); } catch (error) {
-        clearTimer(startupTimer); detach(); emit('error', { code: error?.name || 'start' });
-        if (error?.name === 'InvalidStateError' && retries === 0) retry('aborted'); else settle({ ok: false, reason: 'aborted' });
+      emit('start', { attempt, recovered });
+      try {
+        instance.start();
+      } catch (error) {
+        clearAttemptTimers();
+        emit('error', { code: error?.name || 'start' });
+        stopAttempt(instance);
+        if (error?.name === 'InvalidStateError') {
+          void recover('aborted');
+          return;
+        }
+        settle({ ok: false, reason: 'aborted' });
+      }
+    }
+
+    async function startFirstAttempt() {
+      if (needsCue) {
+        emit('cue start');
+        let cueEnded = false;
+        try {
+          cueEnded = await playCue();
+        } catch {}
+        if (settled || cancelled) {
+          return;
+        }
+        emit(cueEnded ? 'cue end' : 'cue failed');
+        emit('wait', { ms: 200 });
+        await new Promise(resolve => schedule(resolve, 200));
+        if (settled || cancelled) {
+          return;
+        }
+      }
+      if (delayedForClosing) {
+        emit('wait', { ms: 300 });
+        await new Promise(resolve => schedule(resolve, 300));
+        if (settled || cancelled) return;
+      }
+      startAttempt(false);
+    }
+
+    emit('tap');
+    void startFirstAttempt();
+    return {
+      result,
+      stop() {
+        if (settled) {
+          return;
+        }
+        cancelled = true;
+        cancelCue();
+        if (active) {
+          try {
+            active.stop();
+          } catch {}
+          schedule(() => {
+            if (active) {
+              try {
+                active.abort();
+              } catch {}
+            }
+            settle(transcript ? { ok: true, transcript } : { ok: false, reason: 'no-speech' });
+          }, 1500);
+          return;
+        }
+        settle({ ok: false, reason: 'aborted' });
+      },
+      abort() {
+        if (settled) {
+          return;
+        }
+        cancelled = true;
+        cancelCue();
+        if (active) {
+          try {
+            active.abort();
+          } catch {}
+          detach(active);
+          active = null;
+        }
+        settle({ ok: false, reason: 'aborted' });
       }
     };
-    emit('tap'); startAttempt();
-    return { result, stop() { if (settled || stopRequested) return; stopRequested = true; try { active?.stop(); stopTimer = laterTracked(() => { try { active?.abort(); } catch {} settle(transcript ? { ok: true, transcript } : { ok: false, reason: 'no-speech' }); }, 1500); } catch { settle(transcript ? { ok: true, transcript } : { ok: false, reason: 'no-speech' }); } },
-      abort() { if (settled) return; try { active?.abort(); } catch {} settle({ ok: false, reason: 'aborted' }); } };
   }
-  return { supported: typeof Recognition === 'function', listen, isClosing: () => closing };
+
+  return {
+    supported: typeof Recognition === 'function',
+    listen,
+    isClosing: () => closing
+  };
 }

@@ -38,10 +38,18 @@ export function createSpeechController({ recognizer, recorder, speaker, onMode =
     const begin = () => {
       waitTimer = null;
       if (disposed || token !== attempt || mode !== 'listening') return;
+      let latestSpeechAttempt = 0;
       const handle = recognizer.listen({ onInterim: text => {
       if (!disposed && token === attempt && mode === 'listening') onMode(mode, `認識中: ${text}`);
       }, onEvent: (name, detail) => {
+        if (disposed || token !== attempt || mode !== 'listening') return;
+        if (detail.attempt && detail.attempt < latestSpeechAttempt) return;
+        if (detail.attempt) latestSpeechAttempt = detail.attempt;
         if (name === 'onstart' || name === 'onaudiostart') onMode(mode, 'どうぞ、話してください。');
+        if (name === 'retry' || name === 'cue start' || name === 'cue end'
+          || name === 'cue failed' || name === 'wait') {
+          onMode(mode, '準備中…');
+        }
       } });
       recognition = handle;
       handle.result.then(result => {

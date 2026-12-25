@@ -43,4 +43,12 @@ test('settings explains backup retention and provides pasted import', async () =
   const source = await read('../public/js/ui/settings.js');
   assert.match(source, /コピーしたデータを貼り付けて読み込む/);
   assert.match(source, /7日/);
+  assert.match(source, /APP_VERSION/);
+  assert.match(await read('../public/js/version.js'), /2026-12-26\.1/);
+});
+
+test('rating never hides the listen, record and speak buttons', async () => {
+  const styles = await read('../public/css/app.css');
+  const hidingRules = styles.split('}').filter(rule => /display:\s*none/.test(rule)).join('\n');
+  assert.doesNotMatch(hidingRules, /speech-sample-row|speech-speak-row/);
 });

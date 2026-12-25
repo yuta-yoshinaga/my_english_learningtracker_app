@@ -1,5 +1,6 @@
 import { button, node, screen } from './dom.js';
 import { parseGoal } from '../core/view-model.js';
+import { APP_VERSION } from '../version.js';
 
 export function createSettings({ state, onSave, onExport, onCopy, onCopyDiagnostics = () => {}, onImport, onReset, onHome }) {
   const view = screen('設定', 'settings-screen');
@@ -47,5 +48,6 @@ export function createSettings({ state, onSave, onExport, onCopy, onCopyDiagnost
   view.scroll.append(rateLabel, goalLabel, dataHeading, retention, diagnosticsNote, fileLabel,
     pasteLabel, importPaste, copyFallback, dataActions);
   view.bottom.append(button('ホームへ', onHome));
+  view.scroll.append(node('p', APP_VERSION, { class: 'muted settings-version' }));
   return { element: view.element, dispose() {} };
 }

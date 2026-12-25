@@ -47,6 +47,7 @@ export function createPhraseCard({ card, reviewed, onTranscript, onRate, onSkipR
   scroll.append(transcriptField);
   const actions = bottom;
   let cardApi;
+  let heardLine = null;
   speechPanel.element.addEventListener('skip-rating', () => {
     speechPanel.cancelCapture();
     onSkipRate();
@@ -71,6 +72,7 @@ export function createPhraseCard({ card, reviewed, onTranscript, onRate, onSkipR
   };
   const showAttemptControls = () => {
     speechPanel.element.querySelector('.speech-after-row button').hidden = true;
+    speechPanel.element.querySelector('.speech-after-row').hidden = true;
     if (!transcriptField.hidden) actions.append(confirmButton());
     actions.append(onRate());
   };
@@ -82,8 +84,10 @@ export function createPhraseCard({ card, reviewed, onTranscript, onRate, onSkipR
       transcriptField.value = transcript;
       answer.replaceChildren(resultSentence(card.en, transcript, pattern));
       const misses = markMissed(card.en, transcript).filter(part => part.missed).map(part => part.text);
-      answer.append(node('p', `抜けた語: ${misses.join('、') || 'なし'}`, { class: 'muted' }),
-        node('p', `${recognized ? '聞こえた英文' : '入力した英文'}: ${transcript}`, { class: 'muted' }));
+      heardLine = node('p', `${recognized ? '聞こえた英文' : '入力した英文'}: ${transcript}`, { class: 'muted' });
+      answer.append(node('p', `抜けた語: ${misses.join('、') || 'なし'}`, { class: 'muted' }), heardLine);
+      keyboard.hidden = false;
+      heardLine.append(keyboard);
       actions.replaceChildren(speechPanel.element);
       showAttemptControls();
       if (recognized) onTranscript?.(transcript);

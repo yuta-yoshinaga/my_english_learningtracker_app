@@ -16,18 +16,54 @@ function clock() {
   };
 }
 
-test('recognizer watchdog counts any event as activity', async () => {
+test('deaf recognition recovers once only after cue completion', async () => {
   const time = clock();
-  let instance;
-  class Recognition { constructor() { instance = this; } start() {} abort() {} }
-  const handle = createRecognizer({ Recognition, ...time }).listen();
-  instance.onstart();
+  const instances = [];
+  let cueResolve;
+  const events = [];
+  class Recognition { constructor() { instances.push(this); } start() { this.started = true; } abort() {} }
+  const handle = createRecognizer({ Recognition, playCue: () => new Promise(resolve => { cueResolve = resolve; }), ...time })
+    .listen({ onEvent: name => events.push(name) });
+  instances[0].onstart();
   time.run(6000);
-  assert.equal(time.count(), 2);
-  instance.onerror({ error: 'network' });
-  assert.deepEqual(await handle.result, { ok: false, reason: 'network' });
-  assert.equal(instance.onresult, null);
+  assert.equal(instances.length, 1);
+  assert.equal(instances[0].onresult, null);
   assert.equal(time.count(), 0);
+  cueResolve(true);
+  await Promise.resolve();
+  assert.equal(time.count(), 1);
+  time.run(200);
+  await Promise.resolve();
+  assert.equal(instances.length, 2);
+  assert.equal(instances[1].started, true);
+  assert.ok(events.includes('timeout'));
+  assert.ok(events.includes('recovered'));
+  instances[1].onresult({ results: [Object.assign([{ transcript: 'fresh' }], { isFinal: true })] });
+  assert.deepEqual(await handle.result, { ok: true, transcript: 'fresh' });
+});
+
+test('aborting during cue cancels it and prevents every later start', async () => {
+  const time = clock();
+  let finishCue;
+  let cancelled = 0;
+  const instances = [];
+  class Recognition { constructor() { instances.push(this); } start() {} abort() {} }
+  const recognizer = createRecognizer({
+    Recognition,
+    playCue: () => new Promise(resolve => { finishCue = resolve; }),
+    cancelCue: () => { cancelled++; finishCue?.(false); },
+    ...time
+  });
+  const handle = recognizer.listen();
+  instances[0].onstart();
+  time.run(6000);
+  handle.abort();
+  assert.deepEqual(await handle.result, { ok: false, reason: 'aborted' });
+  assert.equal(cancelled, 1);
+  await Promise.resolve();
+  time.run(200);
+  await Promise.resolve();
+  assert.equal(instances.length, 1);
 });
 
 test('recognizer returns transcript at limit and on ordinary error', async () => {
@@ -46,16 +82,14 @@ test('recognizer returns transcript at limit and on ordinary error', async () =>
   assert.equal(secondTime.count(), 0);
 });
 
-test('recognizer permission watchdog fires after 45 seconds when no event arrives', async () => {
+test('fatal recognition errors do not retry before onstart', async () => {
   const time = clock();
-  let instance;
-  class Recognition { constructor() { instance = this; } start() {} abort() {} }
+  const instances = [];
+  class Recognition { constructor() { instances.push(this); } start() {} abort() {} }
   const handle = createRecognizer({ Recognition, ...time }).listen();
-  time.run(45000);
-  time.run(300);
-  time.run(45000);
-  assert.deepEqual(await handle.result, { ok: false, reason: 'no-start' });
-  assert.equal(instance.onend, null);
+  instances[0].onerror({ error: 'not-allowed' });
+  assert.deepEqual(await handle.result, { ok: false, reason: 'not-allowed' });
+  assert.equal(instances.length, 1);
   assert.equal(time.count(), 0);
 });
 
@@ -88,6 +122,9 @@ test('relisten cancels old final cleanup before it can abort the new instance', 
   assert.equal(time.count(), 1);
   const second = recognizer.listen();
   assert.equal(instances[0].aborts, 1);
+  assert.equal(instances.length, 1);
+  time.run(300);
+  await Promise.resolve();
   assert.equal(instances[1].started, true);
   instances[0].onend?.();
   instances[0].onerror?.({ error: 'network' });
@@ -112,19 +149,19 @@ test('stop fallback and all settling paths clear their session timers', async ()
   void instance;
 });
 
-test('recognizer gives permission prompts 45 seconds and aborts watchdog paths', async () => {
+test('initial no-start uses one cue recovery', async () => {
   const time = clock();
-  let instance;
-  let aborts = 0;
-  class Recognition { constructor() { instance = this; } start() {} abort() { aborts++; } }
-  const handle = createRecognizer({ Recognition, ...time }).listen();
-  time.run(6000);
-  assert.equal(aborts, 0);
+  const instances = [];
+  class Recognition { constructor() { instances.push(this); } start() {} abort() {} }
+  const handle = createRecognizer({ Recognition, playCue: async () => false, ...time }).listen();
   time.run(45000);
-  time.run(300);
-  time.run(45000);
-  assert.deepEqual(await handle.result, { ok: false, reason: 'no-start' });
-  assert.equal(aborts, 2);
+  await Promise.resolve();
+  time.run(200);
+  await Promise.resolve();
+  assert.equal(instances.length, 2);
+  instances[1].onstart();
+  time.run(10000);
+  assert.deepEqual(await handle.result, { ok: false, reason: 'no-result' });
 });
 
 test('speaker uses only a default en-US voice', () => {
@@ -133,6 +170,20 @@ test('speaker uses only a default en-US voice', () => {
   class Utterance { constructor() { utterance = this; } }
   createSpeaker({ synthesis: { getVoices: () => voices, speak() {}, cancel() {} }, Utterance, ...clock() }).speak('hello');
   assert.equal(utterance.voice, voices[1]);
+});
+
+test('speaker cue resolves only from utterance end with quiet cue settings', async () => {
+  const time = clock();
+  let utterance;
+  class Utterance { constructor(text) { this.text = text; utterance = this; } }
+  const speaker = createSpeaker({ synthesis: { speak() {}, cancel() {} }, Utterance, ...time });
+  const cue = speaker.cue();
+  assert.equal(utterance.text, 'Okay');
+  assert.equal(utterance.volume, 0.2);
+  assert.equal(utterance.rate, 1.4);
+  assert.equal(utterance.lang, 'en-US');
+  utterance.onend();
+  assert.equal(await cue, true);
 });
 
 test('speaker cancels synthesis only while it is speaking or pending', () => {
@@ -148,26 +199,33 @@ test('speaker cancels synthesis only while it is speaking or pending', () => {
   assert.equal(cancels, 1);
 });
 
-test('recognizer retries a short early end once with a fresh instance', async () => {
+test('recognizer early end recovers with a fresh instance', async () => {
   const time = clock();
   const instances = [];
   class Recognition { constructor() { instances.push(this); } start() { this.starts = (this.starts || 0) + 1; } abort() {} }
-  const handle = createRecognizer({ Recognition, ...time }).listen();
+  const handle = createRecognizer({ Recognition, playCue: async () => true, ...time }).listen();
   instances[0].onstart();
   instances[0].onend();
-  time.run(300);
+  await Promise.resolve();
+  time.run(200);
+  await Promise.resolve();
   assert.equal(instances.length, 2);
   instances[1].onstart();
   instances[1].onresult({ results: [Object.assign([{ transcript: 'kept' }], { isFinal: true })] });
   assert.deepEqual(await handle.result, { ok: true, transcript: 'kept' });
 });
 
-test('recognizer reports no-result after ten seconds without any result', async () => {
+test('recovered attempt reports no-result after ten seconds', async () => {
   const time = clock();
-  let instance;
-  class Recognition { constructor() { instance = this; } start() {} abort() {} }
-  const handle = createRecognizer({ Recognition, ...time, getStoredSuccess: () => true }).listen();
-  instance.onstart();
+  const instances = [];
+  class Recognition { constructor() { instances.push(this); } start() {} abort() {} }
+  const handle = createRecognizer({ Recognition, playCue: async () => false, ...time, getStoredSuccess: () => true }).listen();
+  instances[0].onstart();
+  time.run(6000);
+  await Promise.resolve();
+  time.run(200);
+  await Promise.resolve();
+  instances[1].onstart();
   time.run(10000);
   assert.deepEqual(await handle.result, { ok: false, reason: 'no-result' });
 });

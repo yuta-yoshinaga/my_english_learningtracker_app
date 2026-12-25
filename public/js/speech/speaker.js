@@ -4,6 +4,7 @@ import { recordSpeechEvent } from './diagnostics.js';
 export function createSpeaker({ synthesis, Utterance, setTimeout: later = globalThis.setTimeout, clearTimeout: clear = globalThis.clearTimeout }) {
   let current = null;
   let timer = null;
+  let activeCue = null;
   const chooseVoice = utterance => {
     const voices = synthesis?.getVoices?.() || [];
     const voice = voices.find(item => item.default === true && /^en-US(?:-|$)/i.test(item.lang));
@@ -16,11 +17,57 @@ export function createSpeaker({ synthesis, Utterance, setTimeout: later = global
     }
   };
   const cancel = () => {
+    cancelCue();
     clearWatchdog();
     current = null;
     if (synthesis?.speaking || synthesis?.pending) {
       try { synthesis.cancel(); } catch {}
     }
+  };
+  const cue = () => new Promise(resolve => {
+    if (!synthesis || typeof synthesis.speak !== 'function' || typeof Utterance !== 'function') {
+      resolve(false);
+      return;
+    }
+    let utterance;
+    try {
+      utterance = new Utterance('Okay');
+    } catch {
+      resolve(false);
+      return;
+    }
+    let done = false;
+    let watchdog = null;
+    const finish = ended => {
+      if (done) return;
+      done = true;
+      if (watchdog !== null) clear(watchdog);
+      utterance.onend = null;
+      utterance.onerror = null;
+      if (activeCue?.utterance === utterance) activeCue = null;
+      resolve(ended);
+    };
+    utterance.lang = 'en-US';
+    utterance.volume = 0.2;
+    utterance.rate = 1.4;
+    chooseVoice(utterance);
+    utterance.onend = () => finish(true);
+    utterance.onerror = () => finish(false);
+    watchdog = later(() => finish(false), 2500);
+    activeCue = { utterance, finish };
+    try {
+      synthesis.speak(utterance);
+    } catch {
+      finish(false);
+    }
+  });
+  const cancelCue = () => {
+    if (!activeCue) return;
+    const cueToCancel = activeCue;
+    cueToCancel.finish(false);
+    try {
+      synthesis.cancel();
+    } catch {}
   };
   const speak = (text, { rate = 0.9, onEnd = () => {} } = {}) => {
     cancel();
@@ -59,7 +106,7 @@ export function createSpeaker({ synthesis, Utterance, setTimeout: later = global
     }
     return true;
   };
-  return { supported: Boolean(synthesis && typeof Utterance === 'function'), speak, cancel,
+  return { supported: Boolean(synthesis && typeof Utterance === 'function'), speak, cue, cancel, cancelCue,
     isActive: () => Boolean(synthesis?.speaking || synthesis?.pending) };
 }
 

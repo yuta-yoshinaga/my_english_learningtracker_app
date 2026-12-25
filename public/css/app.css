@@ -53,6 +53,7 @@ mark { padding: 0 0.05em; color: var(--ink); background: var(--marker); }
 .session-shell > .screen-scroll { min-height: 130px; }
 .speech-panel > .secondary:first-of-type { width: 100%; }
 .bottom-zone button { width: 100%; }
+.status:empty, .speech-panel > .muted:empty { display: none; }
 .primary { min-height: 64px; border-color: var(--cobalt); color: #fff; background: var(--cobalt); font-size: 18px; }
 .secondary { color: var(--cobalt); }
 .tip { margin: 12px 0 20px; padding: 8px 0 8px 12px; border-left: 3px solid var(--cobalt); }
@@ -86,10 +87,20 @@ textarea { min-height: 108px; resize: vertical; }
 .speech-panel { display: flex; flex-direction: column; gap: 5px; }
 .speech-sample-row, .speech-speak-row, .speech-after-row { display: flex; gap: 8px; }
 .speech-sample-row > button { width: calc(50% - 4px); white-space: nowrap; }
+.speech-sample-row:has(.compact-speech-button) { gap: 6px; }
+.speech-sample-row > .compact-speech-button { width: calc((100% - 12px) / 3); min-width: 0; padding: 8px 2px; font-size: 14px; white-space: nowrap; }
 .speech-speak-row > button { width: 100%; }
 .speech-after-row > button { width: 50%; padding-right: 4px; padding-left: 4px; font-size: 13px; }
 .is-active { border-color: var(--error); color: #fff; background: var(--error); }
 .rating-row { width: 100%; }
+.hero-sentence { overflow-wrap: anywhere; }
+/* Keep listening, recording and speaking reachable while rating; only the text buttons go away. */
+.phrase-screen .bottom-zone:has(.rating-row) .speech-after-row { display: none; }
+.phrase-screen .bottom-zone:has(.rating-row) .rating-button { min-height: 52px; }
+.phrase-screen .bottom-zone:has(.rating-row) .status:empty,
+.phrase-screen .bottom-zone:has(.rating-row) .muted:empty { display: none; }
+.hero-sentence + .muted button { min-height: 36px; width: auto; margin-left: 6px; padding: 4px 8px; font-size: 13px; }
+.settings-version { margin-top: 24px; text-align: right; font-size: 11px; }
 .rating-button strong { white-space: nowrap; }
 .retry-button { white-space: nowrap; font-size: 12px; }
 .talk-listen-row { display: flex; align-items: center; justify-content: flex-start; gap: 8px; }
@@ -118,6 +129,7 @@ textarea { min-height: 108px; resize: vertical; }
 @media (max-width: 360px) {
   main { padding-right: 12px; padding-left: 12px; }
   .phrase-screen .bottom-zone > .secondary { padding-right: 6px; padding-left: 6px; font-size: 14px; }
+  .speech-sample-row > .compact-speech-button { font-size: 13px; letter-spacing: -0.04em; }
 }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; } }
