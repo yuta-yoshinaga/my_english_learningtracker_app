@@ -1,44 +1,115 @@
-import { UNITS, ALL_CARDS, findCard } from './content/index.js';
+import { ALL_CARDS, UNITS, findCard } from './content/index.js';
+import { createState, localDay, review, summary } from './core/progress.js';
 import { buildSession } from './core/session.js';
-import { createState, localDay, summary, review } from './core/progress.js';
-import { gradeSpoken, gradeComposition } from './core/grade.js';
 import { createSessionFlow } from './core/session-flow.js';
+import { gradeComposition } from './core/grade.js';
 import { createStore } from './store.js';
 import { createRecognizer } from './speech/recognizer.js';
 import { createSpeaker } from './speech/speaker.js';
-const app = document.querySelector('#app'), notice = document.querySelector('#notice');
-const store = createStore(globalThis.localStorage, message => { notice.textContent = message; notice.hidden = false; });
+import { createRecorder } from './speech/recorder.js';
+import { parseGoal, shouldRemindBackup } from './core/view-model.js';
+import { createHome } from './ui/home.js';
+import { createUnit } from './ui/unit.js';
+import { createSettings } from './ui/settings.js';
+import { createPhraseCard } from './ui/phrase-card.js';
+import { createTalkCard } from './ui/talk-card.js';
+import { createSession } from './ui/session.js';
+import { createResult } from './ui/result.js';
+import { createSpeechPanel } from './ui/speech-panel.js';
+import { button, node } from './ui/dom.js';
+
+const app = document.querySelector('#app');
+const notice = document.querySelector('#notice');
+const store = createStore({ getStorage: () => globalThis.localStorage, onWarning: showNotice });
 const speaker = createSpeaker({ synthesis: globalThis.speechSynthesis, Utterance: globalThis.SpeechSynthesisUtterance, setTimeout, clearTimeout });
 const recognizer = createRecognizer({ Recognition: globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition, setTimeout, clearTimeout });
-let active = null, session = null, flow = null, seenExport = localStorage.getItem('english-tracker-exported-at');
-const el = (tag, text, attrs = {}) => { const node = document.createElement(tag); if (text !== undefined) node.textContent = text; Object.entries(attrs).forEach(([key,value])=>node.setAttribute(key,value)); return node; };
-function button(text, action) { const b=el('button',text); b.type='button'; b.addEventListener('click',action); return b; }
-function go(path) { cleanup(); location.hash = path; render(); }
-function cleanup() { speaker.cancel(); active?.abort?.(); active=null; recorder?.dispose?.(); }
-function heading(text) { const h=el('h1',text); app.append(h); h.tabIndex=-1; h.focus(); }
-function actionBar(...buttons) { const bar=el('nav'); bar.className='action-bar'; buttons.forEach(b=>bar.append(b)); app.append(bar); }
-function frameText(text) { const p=el('p');p.className='frame';p.lang='en';for(const part of text.split('___')){const words=part.split(/(\s+)/);for(const word of words){if(!word)continue;if(/^\s+$/.test(word))p.append(document.createTextNode(word));else{const mark=el('mark',word);mark.className='pattern';p.append(mark);}}if(part!==text.split('___').at(-1)){const slot=el('span','　');slot.className='slot';slot.setAttribute('aria-label','空欄');p.append(slot);}}return p; }
-function renderHome() { const state=store.get(), today=localDay(new Date()), sum=summary(state,ALL_CARDS.map(c=>c.id),today); heading('英語スピーキング練習'); app.append(el('p',`今日 ${sum.todayReviews} / ${state.settings.dailyGoal} 回　・　連続 ${sum.streak} 日`)); if(sum.started>=20 && (!seenExport || Date.now()-Number(seenExport)>7*864e5)) app.append(el('p','データのバックアップをおすすめします。設定から書き出せます。')); actionBar(button('今日のレッスンを始める',()=>{ const ids=buildSession({cards:ALL_CARDS,state,today,size:10,rng:Math.random}); start(ids); })); const list=el('ol'); UNITS.forEach(unit=>{ const item=el('li'); const done=unit.cards.filter(c=>state.cards[c.id]).length, mastered=unit.cards.filter(c=>(state.cards[c.id]?.box||0)>=4).length; const link=button(`${unit.titleJa}　${done}/11 開始 ・ ${mastered}/11 習得`,()=>go(`/unit/${unit.id}`)); item.append(link); list.append(item); }); app.append(list,button('設定',()=>go('/settings'))); }
-function renderUnit(unit) { heading(unit.titleJa); app.append(el('p',unit.goalJa),el('p',unit.tipJa)); unit.frames.forEach(frame=>app.append(frameText(frame.en),el('p',frame.ja))); actionBar(button('このユニットを練習',()=>start(unit.cards.map(c=>c.id)))); }
-function start(ids) { flow=createSessionFlow(ids); session={spoken:false,again:new Set()}; nextCard(); }
-function nextCard() { const id=flow.next(); if(!id){go('/result');return;} activeCard=findCard(id); go(`/card/${id}`); }
-let activeCard;
-function showAnswerPhrase(card) { heading('フレーズ'); const known=Boolean(store.get().cards[card.id]); app.append(el('p',card.ja)); const english=el('p',card.en); english.lang='en'; if(known) { english.hidden=true; app.append(button('英文を見る',()=>english.hidden=false)); } app.append(english,button('お手本を聞く',()=>speaker.speak(card.en,{rate:store.get().settings.rate}))); const status=el('p'); status.setAttribute('aria-live','polite'); const typed=el('textarea');typed.maxLength=500;typed.setAttribute('aria-label','英文を入力');app.append(typed,button('入力を確認',()=>{const grade=gradeSpoken(card.en,typed.value);status.textContent=`入力: ${typed.value}　一致: ${grade.diff.filter(x=>x.type==='same').map(x=>x.word).join('、')||'なし'}　不足: ${grade.diff.filter(x=>x.type==='missing').map(x=>x.word).join('、')||'なし'}`;}),status); actionBar(button('話す',()=>listen(status,card)),button('録音して聞き比べる',()=>record(status,card))); }
-function listen(status,card,onTranscript=()=>{}) { if(!recognizer.supported){status.textContent='音声認識に対応していません。入力または録音を使ってください。'; return;} if(!session.notified){session.notified=true; status.textContent='ブラウザーの音声サービス（Apple または Google）に音声が送られる場合があります。このアプリは音声を保存・送信しません。';} recorder?.stop?.(); speaker.cancel(); const handle=recognizer.listen({onInterim:text=>status.textContent=`認識中: ${text}`}); active=handle; handle.result.then(result=>{if(!result.ok){status.textContent=reason(result.reason);return;} const grade=gradeSpoken(card.en||'',result.transcript);const matched=grade.diff.filter(x=>x.type==='same').map(x=>x.word).join('、')||'なし';const missed=grade.diff.filter(x=>x.type==='missing').map(x=>x.word).join('、')||'なし';status.textContent=`認識: ${result.transcript}　一致: ${matched}　不足: ${missed}`;onTranscript(result.transcript);}); }
-function reason(code) { return ({'not-allowed':'マイクをこのサイトで許可し、設定 > 一般 > キーボード > 音声入力をオンにしてください。','service-not-allowed':'マイクをこのサイトで許可し、設定 > 一般 > キーボード > 音声入力をオンにしてください。',timeout:'時間切れです。もう一度試すか、入力または録音を使ってください。',unsupported:'音声認識に対応していません。入力または録音を使ってください。'})[code]||'音声を認識できませんでした。もう一度試すか、入力・録音を使ってください。'; }
-let recorder;
-async function record(status,card) { try { active?.abort?.(); active=null; speaker.cancel(); if(!recorder) {const {createRecorder}=await import('./speech/recorder.js'); recorder=createRecorder({mediaDevices:navigator.mediaDevices,MediaRecorder:globalThis.MediaRecorder,URL,Blob});} await recorder.record(); status.textContent='録音中'; const stop=button('録音を止めて聞く',()=>{recorder.stop(); setTimeout(()=>{const src=recorder.playback(); if(src){const audio=el('audio');audio.controls=true;audio.src=src;status.append(audio);}},100);}); app.append(stop); } catch { status.textContent='録音を開始できません。マイクを許可するか、英文を入力してください。'; } }
-function showTalk(card) { heading('質問に答える'); const q=el('p',card.questionEn);q.lang='en';app.append(q,button('質問を聞く',()=>speaker.speak(card.questionEn,{rate:store.get().settings.rate}))); const ja=el('p',card.questionJa);ja.hidden=true;app.append(button('日本語を見る',()=>ja.hidden=false),ja); card.starters.forEach(x=>{const p=el('p',x);p.lang='en';app.append(p);}); const input=el('textarea');input.maxLength=500;input.setAttribute('aria-label','英語の回答');app.append(input,button('音声で答える',()=>listen({set textContent(value){input.value=value;}}, {en:card.questionEn},text=>{input.value=text;}))); actionBar(button('回答を確認',()=>{const result=gradeComposition(input.value,card);const out=el('section');out.setAttribute('aria-live','polite');out.append(el('p',result.patternUsed?'パターンを使えています。自分の言葉で伝えられました。':'使えそうなフレームでもう一度試してみましょう。'));if(!result.patternUsed)card.patterns.forEach((_,i)=>out.append(el('p',UNITS.find(u=>u.cards.includes(card)).frames[i%2].en)));card.models.forEach(model=>{const p=el('p',model);p.lang='en';out.append(p,button('お手本を聞く',()=>speaker.speak(model,{rate:store.get().settings.rate})));});app.append(out);rating(card,false);})); }
-function rating(card,spoken) { const box=el('div');box.className='rating';['again','good','easy'].forEach((value,i)=>box.append(button(['もう一度','できた','余裕'][i],()=>{if(!flow.rate(value))return;store.save(review(store.get(),card.id,value,{now:new Date(),spoken}));nextCard();}))); app.append(box); }
-function render() { cleanup(); app.replaceChildren(); const path=location.hash.slice(1)||'/'; if(path.startsWith('/unit/'))renderUnit(UNITS.find(u=>u.id===path.split('/')[2])||UNITS[0]); else if(path.startsWith('/card/')){const c=findCard(path.split('/')[2]);if(c?.kind==='phrase'){showAnswerPhrase(c);rating(c,session?.spoken);}else if(c)showTalk(c);} else if(path==='/settings')renderSettings();else if(path==='/result'){heading('今日の練習');app.append(el('p','セッションが終わりました。'));actionBar(button('ホームへ',()=>go('/')));} else renderHome(); }
-function renderSettings(){
-  heading('設定');const state=store.get();
-  const rate=el('input');rate.type='range';rate.min='0.5';rate.max='1.5';rate.step='0.1';rate.value=state.settings.rate;rate.setAttribute('aria-label','音声の速さ');rate.addEventListener('change',()=>{state.settings.rate=Number(rate.value);store.save(state);});
-  const goal=el('input');goal.type='number';goal.min='1';goal.max='100';goal.value=state.settings.dailyGoal;goal.setAttribute('aria-label','一日の目標');goal.addEventListener('change',()=>{state.settings.dailyGoal=Math.max(1,Number(goal.value));store.save(state);});
-  const exportButton=button('データを書き出す',()=>{const json=store.export(),blob=new Blob([json],{type:'application/json'}),a=el('a');a.href=URL.createObjectURL(blob);a.download='english-practice-backup.json';a.click();try{localStorage.setItem('english-tracker-exported-at',String(Date.now()));seenExport=String(Date.now());}catch{}});
-  const copy=button('データをコピー',async()=>{try{await navigator.clipboard.writeText(store.export());notice.textContent='バックアップをコピーしました。';notice.hidden=false;}catch{notice.textContent='コピーできませんでした。書き出しを使ってください。';notice.hidden=false;}});
-  const file=el('input');file.type='file';file.accept='application/json';file.setAttribute('aria-label','バックアップを読み込む');file.addEventListener('change',async()=>{const picked=file.files?.[0];if(!picked||!confirm('現在の進捗をバックアップで置き換えますか？'))return;const imported=store.replace(await picked.text());notice.textContent=imported.ok?'バックアップを読み込みました。':'読み込めませんでした。JSONを確認してください。';notice.hidden=false;render();});
-  const reset=button('進捗をリセット',()=>{if(!confirm('すべての進捗と設定を削除しますか？'))return;store.save(createState());render();});
-  app.append(el('label','音声の速さ'),rate,el('label','一日の目標'),goal,exportButton,copy,el('label','バックアップを読み込む'),file,reset,button('ホームへ',()=>go('/')));
+const recorder = createRecorder({ mediaDevices: navigator.mediaDevices, MediaRecorder: globalThis.MediaRecorder, URL, Blob });
+let flow = null;
+let currentScreen = null;
+let activeCard = null;
+let spoken = false;
+let sessionResults = { again: 0, good: 0, easy: 0 };
+let renderedHash = '';
+
+function showNotice(message) { notice.textContent = message; notice.hidden = false; }
+function dispose() { currentScreen?.dispose?.(); currentScreen = null; speaker.cancel(); }
+function go(path) { if (location.hash === `#${path}`) render(); else location.hash = path; }
+function show(screen) { dispose(); currentScreen = screen; app.replaceChildren(screen.element); screen.element.querySelector('h1')?.focus(); }
+function rate(rating) {
+  if (!flow || !activeCard || !flow.rate(rating, activeCard.id)) return;
+  sessionResults = flow.results();
+  store.save(review(store.get(), activeCard.id, rating, { now: new Date(), spoken }));
+  spoken = false;
+  if (flow.finished()) return go('/result');
+  activeCard = findCard(flow.current());
+  renderCard();
 }
-window.addEventListener('hashchange',render);Promise.resolve(navigator.storage?.persist?.()).catch(()=>{});render();
+function start(ids) {
+  if (!ids.length) return go('/');
+  flow = createSessionFlow(ids);
+  sessionResults = { again: 0, good: 0, easy: 0 };
+  activeCard = findCard(flow.current());
+  if (!activeCard) return go('/');
+  go('/session');
+}
+function renderHome() {
+  const state = store.get();
+  const today = localDay(new Date());
+  const totals = summary(state, ALL_CARDS.map(card => card.id), today);
+  totals.reviewedIds = ALL_CARDS.filter(card => state.cards[card.id]).map(card => card.id);
+  const reviewCount = Object.values(state.days).reduce((sum, day) => sum + day.reviews, 0);
+  const screen = createHome({ units: UNITS, summary: totals, goal: parseGoal(state.settings.dailyGoal), backupReminder: shouldRemindBackup(reviewCount, store.lastExportedAt()), onSettings: () => go('/settings'), onStart: () => start(buildSession({ cards: ALL_CARDS, state, today, size: 10, rng: Math.random })), onUnit: id => go(`/unit/${id}`) });
+  show(screen);
+}
+function renderUnit(unit) {
+  show(createUnit({ unit, onStart: () => start(unit.cards.map(card => card.id)), onSpeak: text => speaker.speak(text, { rate: store.get().settings.rate }) }));
+}
+function renderCard() {
+  if (!activeCard || !flow) return go('/');
+  const state = store.get();
+  const wrapper = createSession({ position: flow.position(), onClose: () => go('/'), onRate: rating => rate(rating) });
+  const speechPanel = createSpeechPanel({ speaker, recognizer, recorder, rate: state.settings.rate, text: activeCard.kind === 'phrase' ? activeCard.en : activeCard.questionEn, showSample: activeCard.kind === 'phrase', onTranscript: transcript => { spoken = true; cardView.setTranscript(transcript); }, onRecorded: () => { spoken = true; cardView.showRatingsOnce?.(); } });
+  let cardView;
+  cardView = activeCard.kind === 'phrase'
+    ? createPhraseCard({ card: activeCard, reviewed: Boolean(state.cards[activeCard.id]), onTranscript: () => { spoken = true; }, onSkipRate: () => wrapper.element.querySelector('.bottom-zone:last-child')?.replaceChildren(wrapper.ratings(state.cards[activeCard.id]?.box || 0)), onRate: () => wrapper.ratings(state.cards[activeCard.id]?.box || 0), speechPanel })
+    : createTalkCard({ card: activeCard, onSpeak: text => speaker.speak(text, { rate: state.settings.rate }), speechPanel, onCheck: (answer, bottom) => { const result = gradeComposition(answer, activeCard); bottom.replaceChildren(node('p', result.patternUsed ? 'パターンを使えています。' : 'パターンを使って、もう一度伝えてみましょう。', { 'aria-live': 'polite' }), node('h2', 'お手本の答え')); for (const model of activeCard.models) bottom.append(node('p', model), button('お手本を聞く', () => speaker.speak(model, { rate: state.settings.rate }))); bottom.append(wrapper.ratings(state.cards[activeCard.id]?.box || 0)); } });
+  wrapper.element.append(cardView.element);
+  show({ element: wrapper.element, dispose() { cardView.dispose(); wrapper.dispose(); } });
+}
+function renderResult() {
+  const state = store.get();
+  const totals = summary(state, ALL_CARDS.map(card => card.id), localDay(new Date()));
+  show(createResult({ count: Object.values(sessionResults).reduce((sum, value) => sum + value, 0), good: sessionResults.good + sessionResults.easy, again: sessionResults.again, streak: totals.streak, dueTomorrow: ALL_CARDS.filter(card => state.cards[card.id]?.dueDay === localDay(new Date(Date.now() + 86400000))).length, onAgain: () => start(ALL_CARDS.map(card => card.id)), onHome: () => go('/') }));
+}
+function renderSettings() {
+  const state = store.get();
+  show(createSettings({ state, onSave: value => store.save(value), onExport: exportData, onImport: importData, onReset: () => { if (confirm('進捗をリセットしますか？')) store.save(createState()); renderSettings(); }, onHome: () => go('/') }));
+}
+function exportData() {
+  const blobUrl = URL.createObjectURL(new Blob([store.export()], { type: 'application/json' }));
+  const link = node('a', undefined, { href: blobUrl, download: 'english-practice-backup.json' });
+  link.click();
+  store.markExported(Date.now());
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+}
+function importData(json) {
+  const imported = store.replace(json);
+  showNotice(imported.ok ? 'バックアップを読み込みました。' : '読み込めませんでした。JSONを確認してください。');
+  render();
+}
+function render() {
+  if (renderedHash === location.hash && currentScreen) return;
+  renderedHash = location.hash;
+  const path = location.hash.slice(1) || '/';
+  if (path === '/session') {
+    if (!flow || !activeCard) return go('/');
+    return renderCard();
+  }
+  dispose();
+  if (path.startsWith('/unit/')) return renderUnit(UNITS.find(unit => unit.id === path.split('/')[2]) || UNITS[0]);
+  if (path === '/settings') return renderSettings();
+  if (path === '/result') return renderResult();
+  renderHome();
+}
+window.addEventListener('hashchange', render);
+render();
