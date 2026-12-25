@@ -1,0 +1,4 @@
+import test from 'node:test'; import assert from 'node:assert/strict'; import { createStore } from '../public/js/store.js';
+function storage(seed = {}) { const data = new Map(Object.entries(seed)); return { getItem:k=>data.get(k)??null, setItem:(k,v)=>data.set(k,v), data }; }
+test('store persists and falls back to memory when storage throws', () => { const warnings=[]; const s=createStore({getItem(){throw Error()},setItem(){throw Error()}},m=>warnings.push(m)); s.save({version:1,cards:{},days:{},settings:{rate:1,dailyGoal:10}}); assert.equal(s.get().settings.rate,1); assert.ok(warnings.length); });
+test('store backs up corrupt persisted data and starts fresh', () => { const st=storage({'english-tracker-state-v1':'{' }); const warnings=[]; const s=createStore(st,m=>warnings.push(m)); assert.equal(s.get().version,1); assert.equal(st.data.get('english-tracker-corrupt-backup-v1'),'{'); assert.ok(warnings.length); });

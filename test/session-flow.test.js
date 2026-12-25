@@ -1,0 +1,2 @@
+import test from 'node:test'; import assert from 'node:assert/strict'; import { createSessionFlow } from '../public/js/core/session-flow.js';
+test('session requeues again once, ignores double rating, and finishes', () => { const flow = createSessionFlow(['a','b']); assert.equal(flow.next(),'a'); assert.equal(flow.rate('again'),true); assert.equal(flow.rate('good'),false); assert.equal(flow.next(),'b'); flow.rate('good'); assert.equal(flow.next(),'a'); flow.rate('again'); assert.equal(flow.finish(),true); });
