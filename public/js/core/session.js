@@ -17,13 +17,16 @@ export function buildSession({ cards, state, today, size, rng }) {
   return ordered.slice(0, size).map(card => card.id);
 }
 
-export function buildExtraSession(cards, state, size = 10) {
+export function buildExtraSession(cards, state, size = 10, recentIds = []) {
   if (!Array.isArray(cards) || !Number.isInteger(size) || size < 1) return [];
   const unique = [...new Map(cards.filter(card => card?.id).map(card => [card.id, card])).values()];
-  return unique.sort((a, b) => {
+  const sorted = unique.sort((a, b) => {
     const left = state.cards?.[a.id]?.dueDay ?? '9999-12-31';
     const right = state.cards?.[b.id]?.dueDay ?? '9999-12-31';
     return left.localeCompare(right) || a.id.localeCompare(b.id);
-  }).slice(0, size).map(card => card.id);
+  });
+  const recent = new Set(recentIds);
+  return [...sorted.filter(card => !recent.has(card.id)), ...sorted.filter(card => recent.has(card.id))]
+    .slice(0, size).map(card => card.id);
 }
 const cardDue = (card, state) => state.cards[card.id].dueDay;

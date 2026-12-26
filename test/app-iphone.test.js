@@ -14,7 +14,7 @@ const phrases = unit.cards.filter(card => card.kind === 'phrase');
 test('speaking asks for the passcode once and keeps the microphone off until then', async () => {
   await phone.visit(`/unit/${unit.id}`);
   assert.match(text(), new RegExp(unit.titleJa));
-  await tap('このユニットを練習');
+  await tap('全部通して練習');
   await tap('話す');
   assert.match(text(), /合言葉が必要です/);
   assert.match(text(), /Cloudflareに送ります/);
@@ -111,7 +111,7 @@ test('a question accepts speech, checks the pattern and leads to the result', as
 
 test('learned phrases hide their English until asked', async () => {
   await tap(`1${unit.titleJa}`);
-  await tap('このユニットを練習');
+  await tap('全部通して練習');
   assert.ok(phone.labels().includes('英文を見る'));
   assert.equal(phone.all('.phrase-answer .frame').length, 0);
   await tap('英文を見る');

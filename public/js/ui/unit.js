@@ -1,7 +1,8 @@
 import { button, node, screen } from './dom.js';
 import { renderFrame } from './frame.js';
+import { splitUnit, nextPart } from '../core/unit-parts.js';
 
-export function createUnit({ unit, onStart, onSpeak }) {
+export function createUnit({ unit, reviewedIds, onStart, onSpeak }) {
   const view = screen(unit.titleJa, 'unit-screen');
   view.scroll.append(node('p', unit.goalJa));
   const tip = node('aside', unit.tipJa);
@@ -11,17 +12,29 @@ export function createUnit({ unit, onStart, onSpeak }) {
     const japanese = renderFrame(frame.ja, '', 'ja');
     view.scroll.append(renderFrame(frame.en), japanese);
   }
-  const heading = node('h2', 'フレーズ');
-  view.scroll.append(heading);
-  for (const card of unit.cards) {
-    if (card.kind !== 'phrase') continue;
-    const row = node('div');
-    row.className = 'phrase-row';
-    const phrase = node('span', card.en);
-    phrase.lang = 'en';
-    row.append(phrase, button('聞く', () => onSpeak(card.en), 'text-button'));
-    view.scroll.append(row);
+  const parts = splitUnit(unit.cards);
+  const next = nextPart(parts, reviewedIds);
+  for (const part of parts) {
+    const section = node('section');
+    section.className = 'unit-part';
+    section.append(node('h2', `パート${part.number} ${part.kind === 'phrase' ? 'フレーズ' : '質問'}`));
+    const reviewed = part.cards.filter(card => reviewedIds.includes(card.id)).length;
+    section.append(node('p', `${reviewed}/${part.cards.length}`, { class: 'muted' }));
+    if (part.kind === 'phrase') {
+      for (const card of part.cards) {
+        const row = node('div');
+        row.className = 'phrase-row';
+        const phrase = node('span', card.en);
+        phrase.lang = 'en';
+        row.append(phrase, button('聞く', () => onSpeak(card.en), 'text-button'));
+        section.append(row);
+      }
+    }
+    section.append(button('始める', () => onStart(part), 'secondary'));
+    section.lastElementChild.setAttribute('aria-label', `パート${part.number}を始める`);
+    view.scroll.append(section);
   }
-  view.bottom.append(button('このユニットを練習', onStart, 'primary'));
+  view.bottom.append(button(`パート${next.number}を始める`, () => onStart(next), 'primary'),
+    button('全部通して練習', () => onStart(null), 'secondary'));
   return { element: view.element, dispose() {} };
 }

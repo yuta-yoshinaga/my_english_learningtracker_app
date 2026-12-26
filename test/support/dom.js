@@ -87,8 +87,9 @@ class Element {
 }
 
 const visible = item => { for (let at = item; at; at = at.parent) if (at.hidden) return false; return true; };
+let appInstance = 0;
 
-/** Start the app once in this process and return helpers that act like its user. */
+/** Start an isolated app instance and return helpers that act like its user. */
 export async function launchApp({ ios = false, transcribe = () => 'text' } = {}) {
   const app = new Element('main');
   const notice = new Element('div');
@@ -172,7 +173,7 @@ export async function launchApp({ ios = false, transcribe = () => 'text' } = {})
     return path === '/api/check' ? new Response(null, { status: 204 }) : Response.json({ text: transcribe() });
   });
 
-  await import('../../public/js/app.js');
+  await import(`../../public/js/app.js?test-instance=${appInstance++}`);
   const settle = async () => { for (let turn = 0; turn < 6; turn += 1) await new Promise(resolve => setImmediate(resolve)); };
   const all = selector => app.querySelectorAll(selector).filter(visible);
   const labels = () => all('button').map(item => item.textContent);

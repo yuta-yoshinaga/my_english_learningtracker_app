@@ -33,3 +33,13 @@ test('extra practice returns due soonest cards when ordinary session is empty', 
   };
   assert.deepEqual(buildExtraSession([{ id: 'later' }, { id: 'soon' }, { id: 'soon2' }], state, 2), ['soon', 'soon2']);
 });
+
+test('extra practice moves recent cards to the end and fills the requested size', () => {
+  const cards = [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }];
+  const state = createState();
+  state.cards = Object.fromEntries(cards.map(card => [card.id,
+    { box: 1, dueDay: '2026-12-25', reps: 1, lapses: 0 }]));
+  assert.deepEqual(buildExtraSession(cards, state, 3), ['a', 'b', 'c']);
+  assert.deepEqual(buildExtraSession(cards, state, 3, ['a', 'b']), ['c', 'd', 'a']);
+  assert.deepEqual(buildExtraSession(cards.slice(0, 2), state, 5, ['a']), ['b', 'a']);
+});
