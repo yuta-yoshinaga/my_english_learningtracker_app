@@ -170,7 +170,7 @@ export async function launchApp({ ios = false, transcribe = () => 'text' } = {})
   define('fetch', async (path, options) => {
     requests.push(path);
     if (options.headers['x-passcode'] !== 'good') return new Response('{}', { status: 401 });
-    return path === '/api/check' ? new Response(null, { status: 204 }) : Response.json({ text: transcribe() });
+    return path === '/api/check' ? new Response(null, { status: 204 }) : Response.json({ text: await transcribe() });
   });
 
   await import(`../../public/js/app.js?test-instance=${appInstance++}`);

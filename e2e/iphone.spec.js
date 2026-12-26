@@ -17,6 +17,51 @@ test('every take is heard and the browser recognizer never starts', async ({ pag
   expect(await lesson.liveTracks()).toBe(0);
 });
 
+test('a phrase take can be redone before stop and while its transcript is pending', async ({ page, lesson }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const row = page.locator('.speech-speak-row');
+  const primary = lesson.button('話す');
+  await expect.poll(async () => {
+    const [rowBox, buttonBox] = await Promise.all([row.boundingBox(), primary.boundingBox()]);
+    return Math.abs(rowBox.width - buttonBox.width);
+  }).toBeLessThanOrEqual(1);
+  await lesson.expectControlsToFit();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await lesson.button('話す').click();
+  await expect(page.getByText('どうぞ、話してください')).toBeVisible();
+  await expect(lesson.button('やり直す')).toBeVisible();
+  const [redoBox, stopBox] = await Promise.all([
+    lesson.button('やり直す').boundingBox(), lesson.button('止める').boundingBox()
+  ]);
+  expect(Math.abs(redoBox.height - stopBox.height)).toBeLessThanOrEqual(1);
+  await lesson.expectControlsToFit();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await lesson.button('やり直す').click();
+  await expect(page.getByText('どうぞ、話してください')).toBeVisible();
+  await expect.poll(lesson.liveTracks).toBe(1);
+  await lesson.button('止める').click();
+  await expect(page.getByText('聞こえた英文: I think chat works better')).toBeVisible();
+  expect(lesson.api.calls).toEqual(['/api/transcribe']);
+  expect(await lesson.liveTracks()).toBe(0);
+
+  await lesson.rate('できた');
+  await lesson.button('話す').click();
+  await expect(lesson.button('やり直す')).toBeVisible();
+  lesson.api.delay = 500;
+  lesson.api.text = 'stale transcript must not appear';
+  await lesson.button('止める').click();
+  await expect(lesson.button('やり直す')).toBeVisible();
+  await lesson.button('やり直す').click();
+  lesson.api.delay = 0;
+  lesson.api.text = 'fresh transcript';
+  await expect(page.getByText('どうぞ、話してください')).toBeVisible();
+  await lesson.button('止める').click();
+  await expect(page.getByText('聞こえた英文: fresh transcript')).toBeVisible();
+  await expect(page.getByText('stale transcript must not appear')).toHaveCount(0);
+  expect(await lesson.liveTracks()).toBe(0);
+  expect(lesson.api.calls).toEqual(['/api/transcribe', '/api/transcribe', '/api/transcribe']);
+});
+
 test('failures explain themselves and leave speaking usable', async ({ page, lesson }) => {
   for (const [change, message] of [
     [{ offline: true }, '通信できませんでした'],
