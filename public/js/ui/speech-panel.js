@@ -9,7 +9,7 @@ const CLOUD_NOTICE = '「話す」の録音は、文字にするためCloudflare
 const QUIET_REASONS = new Set(['aborted', 'no-result', 'no-start', 'timeout', 'no-data', 'offline', 'busy', 'server']);
 let serviceNoticeShown = false;
 
-export function createSpeechPanel({ speaker, playback = speaker, recognizer, recorder, rate, text,
+export function createSpeechPanel({ speaker, recognizer, recorder, rate, text,
   showSample = true, recommendTypingOnly = false, onTranscript, onRecorded, passcode }) {
   const element = node('section');
   element.className = 'speech-panel';
@@ -45,7 +45,7 @@ export function createSpeechPanel({ speaker, playback = speaker, recognizer, rec
     recordButton.setAttribute('aria-label', '録音し直す');
     ownButton.textContent = '自分の声';
     ownButton.setAttribute('aria-label', '自分の声を聞く');
-    sampleButton && (sampleButton.textContent = 'お手本');
+    if (sampleButton) sampleButton.textContent = 'お手本';
     sampleButton?.setAttribute('aria-label', 'お手本を聞く');
     ownButton.classList.add('compact-speech-button');
     recordButton.classList.add('compact-speech-button');

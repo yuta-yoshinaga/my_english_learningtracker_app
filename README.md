@@ -21,11 +21,29 @@ iOS 27 の Safari には、1 つのタブで最初の音声認識しか聞き取
 
 バックアップファイルは「設定」の「バックアップファイルを読み込む」から選びます。コピーしたバックアップは「コピーしたデータを貼り付けて読み込む」の欄に貼り付けて読み込めます。どちらも現在の進捗を置き換える前に確認します。
 
-## 開発・テスト・公開
+## 開発とテスト
 
-依存追加は不要です。Node.js で `node --test` を実行します。ローカル確認は `npx wrangler dev`、公開は `npx wrangler deploy` で Cloudflare Workers に行います。
+アプリ本体に依存パッケージはありません。開発用の道具だけ [Bun](https://bun.sh/) で入れます。Node.js 24 も必要です。
 
-合言葉は `npx wrangler secret put PASSCODE` で設定します (英小文字・数字・記号)。ローカルでは、Git に入らない `.dev.vars` に `PASSCODE="..."` と書きます。`wrangler dev` でも文字起こしは Cloudflare 上で動き、使用量に数えられます。
+```sh
+bun install
+bun run check   # lint、単体テスト、カバレッジ 80% の確認
+bun run e2e     # ブラウザーでのテスト (初回は bunx playwright install chromium-headless-shell webkit)
+bun run dev     # ローカルで動かす
+```
+
+ローカルの合言葉は、Git に入らない `.dev.vars` に `PASSCODE="..."` と書きます。`bun run dev` でも文字起こしは Cloudflare 上で動き、使用量に数えられます。
+
+## 公開
+
+`main` への変更はプルリクエストで行います。GitHub Actions のテストが通ったものをマージすると、自動で本番に公開し、本番のファイルが `main` と一致するかを確かめます。
+
+自動公開には、リポジトリの Secrets に次の 2 つが必要です。
+
+- `CLOUDFLARE_API_TOKEN`: 「Edit Cloudflare Workers」テンプレートで作った API トークン
+- `CLOUDFLARE_ACCOUNT_ID`: Cloudflare のアカウント ID
+
+合言葉は GitHub には置かず、`bunx wrangler secret put PASSCODE` で Worker に登録します (英小文字・数字・記号)。公開し直しても引き継がれます。
 
 ## 構成
 
@@ -33,3 +51,4 @@ iOS 27 の Safari には、1 つのタブで最初の音声認識しか聞き取
 `public/js/speech` に音声処理、`public/js/ui` に画面部品を置きます。
 `worker/index.js` は合言葉を確かめて録音を文字にするサーバーです。
 `public/js/app.js` は起動とhashルーティングを担当します。
+設計上の判断は `docs/adr`、開発の決まりは `CLAUDE.md` にあります。

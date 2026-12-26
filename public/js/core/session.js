@@ -7,6 +7,7 @@ export function buildSession({ cards, state, today, size, rng }) {
   const undecided = [...due];
   const sorted = [];
   while (undecided.length) {
+    // biome-ignore lint/complexity/useMathMinMax: due days are strings, so Math.min would give NaN.
     const oldest = undecided.reduce((min, card) => cardDue(card, state) < min ? cardDue(card, state) : min, cardDue(undecided[0], state));
     const tied = undecided.filter(card => cardDue(card, state) === oldest);
     const index = Math.min(tied.length - 1, Math.max(0, Math.floor(rng() * tied.length)));

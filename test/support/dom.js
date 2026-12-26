@@ -5,6 +5,11 @@ class TextNode {
   remove() { detach(this); }
 }
 
+function listen(listeners, name, listener) {
+  listeners[name] ??= [];
+  listeners[name].push(listener);
+}
+
 function detach(item) {
   if (item.parent) item.parent.childNodes = item.parent.childNodes.filter(child => child !== item);
   item.parent = null;
@@ -63,7 +68,7 @@ class Element {
       [...new Set(scopes.flatMap(scope => scope.descendants().filter(item => item.matches(simple))))], [this]);
   }
   querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }
-  addEventListener(name, listener) { (this.listeners[name] ??= []).push(listener); }
+  addEventListener(name, listener) { listen(this.listeners, name, listener); }
   dispatchEvent(event) { for (const listener of this.listeners[event.type] ?? []) listener(event); }
   emit(type) { this.dispatchEvent({ type, preventDefault() {} }); }
   click() {
@@ -112,9 +117,9 @@ export async function launchApp({ ios = false, transcribe = () => 'text' } = {})
     },
     createTextNode: text => new TextNode(text),
     querySelector: selector => selector === '#app' ? app : selector === '#notice' ? notice : app.querySelector(selector),
-    addEventListener: (name, listener) => { (documentListeners[name] ??= []).push(listener); }
+    addEventListener: (name, listener) => listen(documentListeners, name, listener)
   });
-  define('window', { addEventListener: (name, listener) => { (windowListeners[name] ??= []).push(listener); } });
+  define('window', { addEventListener: (name, listener) => listen(windowListeners, name, listener) });
   define('location', {
     get hash() { return hash; },
     set hash(value) {

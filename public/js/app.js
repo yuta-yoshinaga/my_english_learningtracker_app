@@ -1,4 +1,4 @@
-import { ALL_CARDS, UNITS, findCard } from './content/index.js';
+import { UNITS, findCard } from './content/index.js';
 import { localDay, review } from './core/progress.js';
 import { createSessionFlow } from './core/session-flow.js';
 import { isIOS } from './core/device.js';
@@ -22,10 +22,8 @@ let sessionResults = { again: 0, good: 0, easy: 0 };
 let renderedHash = '';
 let renderedState = '';
 let renderedDay = '';
-let storageWarningVisible = false;
 let refreshing = false;
-const store = createStore({ getStorage: () => globalThis.localStorage, onWarning: showNotice,
-  onRecovery: () => { storageWarningVisible = false; } });
+const store = createStore({ getStorage: () => globalThis.localStorage, onWarning: showNotice });
 const speaker = createSpeaker({ synthesis: globalThis.speechSynthesis,
   Utterance: globalThis.SpeechSynthesisUtterance, setTimeout, clearTimeout });
 const recorder = createRecorder({ mediaDevices: navigator.mediaDevices,
@@ -39,8 +37,6 @@ const recognizer = isIOS(navigator)
 const playback = createSpeechPlayback({ speaker, stopCapture: () => activeSpeechPanel?.cancelCapture() });
 
 function showNotice(message) {
-  const storageMessage = message.startsWith('保存領域') || message.startsWith('保存データ');
-  if (storageMessage) storageWarningVisible = true;
   notice.querySelector('span').textContent = message;
   notice.hidden = false;
 }
@@ -136,7 +132,6 @@ document.addEventListener('visibilitychange', () => {
 });
 notice.querySelector('button').addEventListener('click', () => {
   notice.hidden = true;
-  storageWarningVisible = false;
 });
 try {
   if (navigator.storage?.persist) void navigator.storage.persist().catch(() => {});

@@ -2,8 +2,7 @@ import { recordSpeechEvent } from '../speech/diagnostics.js';
 
 /** Coordinate speech capture without depending on the DOM. */
 export function createSpeechController({ recognizer, recorder, speaker, onMode = () => {},
-  onTranscript = () => {}, onRecorded = () => {}, onError = () => {},
-  onVoice = () => {},
+  onTranscript = () => {}, onRecorded = () => {}, onVoice = () => {},
   setTimeout: later = globalThis.setTimeout, clearTimeout: clear = globalThis.clearTimeout,
   playbackActive = () => false, onStopPlayback = () => {} }) {
   let mode = 'idle';

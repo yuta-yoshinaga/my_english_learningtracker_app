@@ -44,7 +44,7 @@ test('settings explains backup retention and provides pasted import', async () =
   assert.match(source, /コピーしたデータを貼り付けて読み込む/);
   assert.match(source, /7日/);
   assert.match(source, /APP_VERSION/);
-  assert.match(await read('../public/js/version.js'), /2026-12-26\.5/);
+  assert.match(await read('../public/js/version.js'), /'\d{4}-\d{2}-\d{2}\.\d+'/);
 });
 
 test('rating never hides the listen, record and speak buttons', async () => {

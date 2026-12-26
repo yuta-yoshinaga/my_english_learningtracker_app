@@ -351,6 +351,7 @@ test('recorder resolves after onstop, keeps tracks until flush, and revokes prev
 test('recorder aborts pending permission and maps getUserMedia errors', async () => {
   let resolveMedia;
   let stops = 0;
+  // biome-ignore lint/complexity/noStaticOnlyClass: it stands in for the browser class.
   class MediaRecorder { static isTypeSupported() { return false; } }
   const api = createRecorder({
     mediaDevices: { getUserMedia: () => new Promise(resolve => { resolveMedia = resolve; }) },

@@ -7,7 +7,7 @@ function setup(overrides = {}) {
   const env = {
     PASSCODE: 'right-code',
     LIMITER: { limit: async ({ key }) => { calls.push(['limit', key]); return { success: true }; } },
-    AI: { run: async (model, input) => { calls.push(['ai', input]); return { text: ' Hello there. ' }; } },
+    AI: { run: async (_model, input) => { calls.push(['ai', input]); return { text: ' Hello there. ' }; } },
     ASSETS: { fetch: async () => new Response('asset') },
     ...overrides
   };
