@@ -27,8 +27,3 @@ export function screen(title, className = '') {
   element.append(header, scroll, bottom);
   return { element, heading, header, scroll, bottom };
 }
-
-export function disposeWith(...callbacks) {
-  let alive = true;
-  return { isAlive: () => alive, dispose() { alive = false; callbacks.forEach(callback => callback?.()); } };
-}

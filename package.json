@@ -3,9 +3,18 @@
   "type": "module",
   "license": "MIT",
   "scripts": {
-    "test": "node --test",
-    "coverage": "node --test --experimental-test-coverage",
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy"
+    "lint": "biome lint --error-on-warnings .",
+    "test": "node --test",
+    "coverage": "node --test --experimental-test-coverage --test-coverage-lines=80 --test-coverage-branches=80 --test-coverage-functions=80",
+    "check": "bun run lint && bun run coverage",
+    "e2e": "playwright test",
+    "deploy": "wrangler deploy",
+    "verify-live": "node scripts/verify-live.mjs"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@playwright/test": "1.66.0",
+    "wrangler": "4.176.0"
   }
 }
