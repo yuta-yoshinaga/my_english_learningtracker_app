@@ -47,10 +47,12 @@ export function createRecorder({
   };
   const start = async () => {
     if (!supported || disposed) return { ok: false, reason: disposed ? 'aborted' : 'failed' };
-    if (captureBusy) await stop();
+    const request = ++generation;
+    if (captureBusy) await stop(false);
+    if (request !== generation || disposed) return { ok: false, reason: 'aborted' };
     const priorRelease = releasePromise;
     if (priorRelease) await priorRelease;
-    const request = ++generation;
+    if (request !== generation || disposed) return { ok: false, reason: 'aborted' };
     revokeUrl();
     chunks = [];
     pending = true;
@@ -114,9 +116,9 @@ export function createRecorder({
       return { ok: false, reason: 'failed' };
     }
   };
-  const stop = () => {
+  const stop = (invalidate = true) => {
+    if (invalidate) generation += 1;
     if (pending) {
-      generation += 1;
       pending = false;
       if (stream) stopTracks(stream);
       stream = null;

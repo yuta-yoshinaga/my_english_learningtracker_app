@@ -8,7 +8,7 @@ test('speech diagnostics keeps only the last 120 events and accepts safe details
   assert.equal(data.events.length, 120);
   assert.equal(data.events[1].detail.characters, 6);
   assert.equal(data.userAgent, 'test-agent');
-  assert.equal(data.version, '2026-12-26.3');
+  assert.equal(data.version, '2026-12-26.4');
   assert.doesNotMatch(JSON.stringify(data), /spoken words|transcript/i);
 });
 

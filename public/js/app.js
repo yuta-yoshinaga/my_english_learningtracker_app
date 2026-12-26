@@ -1,7 +1,7 @@
 import { ALL_CARDS, UNITS, findCard } from './content/index.js';
 import { localDay, review } from './core/progress.js';
 import { createSessionFlow, readSessionSnapshot, writeSessionSnapshot } from './core/session-flow.js';
-import { createAudioReset } from './core/audio-reset.js';
+import { createAudioReset, isIOS } from './core/audio-reset.js';
 import { createStore } from './store.js';
 import { createRecognizer } from './speech/recognizer.js';
 import { exportSpeechEvents, recordSpeechEvent, restoreSpeechEvents } from './speech/diagnostics.js';
@@ -23,6 +23,7 @@ let renderedState = '';
 let renderedDay = '';
 let storageWarningVisible = false;
 let refreshing = false;
+let reloading = false;
 let audioUsedThisPage = false;
 const audioAttemptsWithResults = new Set();
 let resetStorage;
@@ -52,6 +53,7 @@ function dispose() {
   speaker.cancel();
 }
 function go(path) {
+  if (reloading) return;
   if (location.hash === `#${path}`) render();
   else location.hash = path;
 }
@@ -63,6 +65,13 @@ function show(screen) {
   renderedState = store.export();
   renderedDay = localDay(new Date());
 }
+function beginReload() {
+  reloading = true;
+  activeSpeechPanel?.cancel();
+  app.setAttribute('inert', '');
+  notice.querySelector('span').textContent = '準備中…';
+  notice.hidden = false;
+}
 function rate(rating) {
   if (!flow || !activeCard || !flow.rate(rating, activeCard.id)) return;
   sessionResults = flow.results();
@@ -70,10 +79,12 @@ function rate(rating) {
   spoken = false;
   if (flow.finished()) return go('/result');
   activeCard = findCard(flow.current());
-  if (savedProgress && audioReset.shouldReloadAfterRating(audioUsedThisPage)) {
+  if (savedProgress && isIOS(navigator) && audioReset.shouldReloadAfterRating(audioUsedThisPage)
+    && audioReset.shouldStartAutomaticReload()) {
     const savedSnapshot = writeSessionSnapshot(flow, undefined, exportSpeechEvents());
     if (savedSnapshot) {
       audioReset.resetStarted(true);
+      beginReload();
       location.reload();
       return;
     }
@@ -81,15 +92,28 @@ function rate(rating) {
   renderCard();
 }
 function start(ids) {
+  if (reloading) return;
   spoken = false;
   if (!ids.length) return go('/');
   flow = createSessionFlow(ids);
   sessionResults = { again: 0, good: 0, easy: 0 };
   activeCard = findCard(flow.current());
   if (!activeCard) return go('/');
+  if (isIOS(navigator) && audioUsedThisPage && audioReset.shouldReloadAfterRating(true)
+    && audioReset.shouldStartAutomaticReload()) {
+    const savedSnapshot = writeSessionSnapshot(flow, undefined, exportSpeechEvents());
+    if (savedSnapshot) {
+      location.hash = '#/session';
+      audioReset.resetStarted(true);
+      beginReload();
+      location.reload();
+      return;
+    }
+  }
   go('/session');
 }
 function resetAudio() {
+  if (reloading) return;
   recordSpeechEvent('audio reset', {});
   const saved = writeSessionSnapshot(flow, undefined, exportSpeechEvents());
   if (!saved) {
@@ -97,6 +121,7 @@ function resetAudio() {
     return;
   }
   audioReset.resetStarted(false);
+  beginReload();
   location.reload();
 }
 const screens = createAppScreens({ store, show, showNotice, go,
@@ -104,12 +129,21 @@ const screens = createAppScreens({ store, show, showNotice, go,
 function renderCard() {
   if (!flow || !activeCard) return go('/');
   spoken = false;
+  let rated = false;
+  const rateOnce = rating => {
+    if (rated || reloading) return;
+    rated = true;
+    rate(rating);
+  };
   const screen = createSessionCard({ card: activeCard, state: store.get(), position: flow.position(), speaker, playback,
-    recognizer, recorder, onClose: () => go('/'), onRate: rate, onReset: resetAudio,
+    recognizer, recorder, onClose: () => go('/'), onRate: rateOnce, onReset: resetAudio,
     onAudioUsed: () => { audioUsedThisPage = true; },
-    canReset: () => audioReset.canOfferReset(),
+    canReset: () => isIOS(navigator) && audioReset.canOfferReset(),
     onSpeechEvent: (name, detail) => {
-      if (name === 'tap') audioAttemptsWithResults.clear();
+      if (name === 'tap') {
+        audioAttemptsWithResults.clear();
+        audioReset.attempt();
+      }
       if (name === 'result') {
         const attempt = detail.attempt ?? 0;
         if (!audioAttemptsWithResults.has(attempt)) {
@@ -125,6 +159,7 @@ function renderCard() {
   activeSpeechPanel = screen.speechPanel;
 }
 function render() {
+  if (reloading) return;
   if (renderedHash === location.hash && currentScreen) return;
   renderedHash = location.hash;
   const path = location.hash.slice(1) || '/';
@@ -157,6 +192,14 @@ function refreshVisibleScreen() {
 }
 window.addEventListener('storage', refreshVisibleScreen);
 window.addEventListener('pageshow', refreshVisibleScreen);
+window.addEventListener('pageshow', event => {
+  if (!event.persisted || !reloading) return;
+  reloading = false;
+  renderedHash = '';
+  app.removeAttribute('inert');
+  notice.hidden = true;
+  render();
+});
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') refreshVisibleScreen();
 });

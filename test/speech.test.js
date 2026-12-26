@@ -192,11 +192,35 @@ test('stop fallback and all settling paths clear their session timers', async ()
   class Recognition { constructor() { instance = this; } start() {} stop() {} abort() {} }
   const handle = createRecognizer({ Recognition, ...time }).listen();
   handle.stop();
-  assert.equal(time.count(), 2);
+  assert.equal(time.count(), 1);
   time.run(1500);
   assert.deepEqual(await handle.result, { ok: false, reason: 'no-speech' });
   assert.equal(time.count(), 0);
   void instance;
+});
+
+test('stop fallback aborts an ended-less instance and distinguishes later deaf sessions', async () => {
+  const time = advancingClock();
+  const instances = [];
+  class Recognition {
+    constructor() { instances.push(this); this.aborts = 0; }
+    start() {}
+    stop() {}
+    abort() { this.aborts += 1; }
+  }
+  const recognizer = createRecognizer({ Recognition, ...time });
+  const first = recognizer.listen();
+  instances[0].onstart();
+  first.stop();
+  time.advance(1500);
+  assert.deepEqual(await first.result, { ok: false, reason: 'no-speech' });
+  assert.equal(instances[0].aborts, 1);
+  const second = recognizer.listen();
+  instances[1].onstart();
+  second.stop();
+  time.advance(1500);
+  assert.deepEqual(await second.result, { ok: false, reason: 'no-result' });
+  assert.equal(instances[1].aborts, 1);
 });
 
 test('speaker uses only a default en-US voice', () => {
@@ -473,4 +497,61 @@ test('early recognition end retries once with a fresh instance after 300ms', asy
   instances[1].onstart();
   instances[1].onerror({ error: 'not-allowed' });
   assert.deepEqual(await handle.result, { ok: false, reason: 'not-allowed' });
+});
+
+function stoppableRecognizer() {
+  const time = advancingClock();
+  const instances = [];
+  class Recognition {
+    constructor() { instances.push(this); }
+    start() {}
+    stop() {}
+    abort() {}
+  }
+  const recognizer = createRecognizer({ Recognition, ...time });
+  return { time, instances, recognizer };
+}
+
+async function hearOnce({ time, instances, recognizer }) {
+  const first = recognizer.listen();
+  instances[0].onstart();
+  const row = [{ transcript: 'hello' }];
+  row.isFinal = true;
+  instances[0].onresult({ results: [row] });
+  assert.equal((await first.result).ok, true);
+  instances[0].onend();
+  time.advance(3000);
+}
+
+for (const error of ['aborted', 'no-speech']) {
+  test(`stopping a later silent session reports no-result when Safari sends ${error}`, async () => {
+    const app = stoppableRecognizer();
+    await hearOnce(app);
+    const second = app.recognizer.listen();
+    app.instances.at(-1).onstart();
+    app.time.advance(3000);
+    second.stop();
+    app.instances.at(-1).onerror({ error });
+    assert.deepEqual(await second.result, { ok: false, reason: 'no-result' });
+  });
+}
+
+test('stopping a later session that never started reports no-result', async () => {
+  const app = stoppableRecognizer();
+  await hearOnce(app);
+  const second = app.recognizer.listen();
+  second.stop();
+  app.instances.at(-1).onend();
+  assert.deepEqual(await second.result, { ok: false, reason: 'no-result' });
+});
+
+test('stopping the first session late does not let the silence timer report no-result', async () => {
+  const app = stoppableRecognizer();
+  const first = app.recognizer.listen();
+  app.instances[0].onstart();
+  app.time.advance(5000);
+  first.stop();
+  app.time.advance(1000);
+  app.time.advance(500);
+  assert.deepEqual(await first.result, { ok: false, reason: 'no-speech' });
 });

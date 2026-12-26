@@ -18,6 +18,7 @@ export function createRecognizer({
   let closing = false;
   let closingInstance = null;
   let closingTimer = null;
+  let startedOnPage = 0;
   function clearClosing() {
     if (closingTimer !== null) clear(closingTimer);
     closingTimer = null;
@@ -35,8 +36,12 @@ export function createRecognizer({
     let transcript = '';
     let retryUsed = false;
     let waitedForCapture = false;
+    let captureWaitStarted = null;
     let active = null;
     let attempt = 0;
+    let stopStartIndex = 0;
+    let stopSpeechStarted = false;
+    let stopHeardResult = false;
     const timers = new Set();
     let resolveResult;
     const result = new Promise(resolve => { resolveResult = resolve; });
@@ -64,6 +69,12 @@ export function createRecognizer({
       if (active) detach(active);
       active = null;
       resolveResult(value);
+    };
+    // Safari hears only the first session of a page, so silence in a later one is likely deafness.
+    const settleStopped = () => {
+      const laterSession = stopStartIndex > 1 || (stopStartIndex === 0 && startedOnPage > 0);
+      const deaf = laterSession && !stopSpeechStarted && !stopHeardResult;
+      settle(transcript ? { ok: true, transcript } : { ok: false, reason: deaf ? 'no-result' : 'no-speech' });
     };
     const scheduleClosingCleanup = instance => {
       closing = true;
@@ -118,6 +129,10 @@ export function createRecognizer({
         if (settled || active !== instance) return;
         if (!didStart) {
           didStart = true;
+          startedOnPage += 1;
+          stopStartIndex = startedOnPage;
+          stopSpeechStarted = name === 'onspeechstart';
+          stopHeardResult = false;
           startedAt = now();
           clearTimer(startupTimer);
           startupTimer = null;
@@ -142,6 +157,7 @@ export function createRecognizer({
         emit(name, { attempt });
         if (name === 'onspeechstart' && !speechStarted) {
           speechStarted = true;
+          stopSpeechStarted = true;
           if (!sawResult && resultTimer !== null) {
             clearTimer(resultTimer);
             resultTimer = schedule(() => {
@@ -161,6 +177,7 @@ export function createRecognizer({
         if (settled || active !== instance) return;
         if (!didStart) markStarted('onstart');
         sawResult = true;
+        stopHeardResult = true;
         setStoredSuccess();
         clearTimer(resultTimer);
         const rows = Array.from(event.results || []);
@@ -189,6 +206,8 @@ export function createRecognizer({
         active = null;
         try { instance.abort(); } catch {}
         if (NEVER_RETRY_ERRORS.has(reason)) { settle({ ok: false, reason }); return; }
+        if (cancelled && (reason === 'aborted' || reason === 'no-speech')) { settleStopped(); return; }
+        if (cancelled) { settle(transcript ? { ok: true, transcript } : { ok: false, reason }); return; }
         if (!didStart || (reason === 'aborted' && now() - startedAt <= 1500)) {
           retry(reason);
           return;
@@ -199,7 +218,10 @@ export function createRecognizer({
         if (settled || active !== instance) return;
         emit('end', { attempt });
         clearAttemptTimers();
-        if (cancelled) { settle(transcript ? { ok: true, transcript } : { ok: false, reason: 'no-speech' }); return; }
+        if (cancelled) {
+          settleStopped();
+          return;
+        }
         if (!didStart) { detach(instance); active = null; retry('no-start'); return; }
         if (!transcript && now() - startedAt <= 1500) {
           detach(instance);
@@ -233,7 +255,8 @@ export function createRecognizer({
     const begin = () => {
       if (settled || cancelled) return;
       const busy = Boolean(isBusy());
-      if (busy) {
+      if (busy && (captureWaitStarted === null || now() - captureWaitStarted < 3000)) {
+        if (captureWaitStarted === null) captureWaitStarted = now();
         waitedForCapture = true;
         emit('wait', { ms: 300 });
         schedule(begin, 300);
@@ -255,9 +278,14 @@ export function createRecognizer({
       stop() {
         if (settled) return;
         cancelled = true;
+        clearTimers();
         if (active) {
           try { active.stop(); } catch {}
-          schedule(() => settle(transcript ? { ok: true, transcript } : { ok: false, reason: 'no-speech' }), 1500);
+          schedule(() => {
+            if (settled) return;
+            try { active?.abort(); } catch {}
+            settleStopped();
+          }, 1500);
         } else settle({ ok: false, reason: 'aborted' });
       },
       abort() {

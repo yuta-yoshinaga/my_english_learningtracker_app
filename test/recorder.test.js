@@ -188,3 +188,33 @@ test('unexpected recorder stop releases the recording and reports its result', a
   assert.equal(trackStopped, true);
   assert.equal(api.isBusy(), false);
 });
+
+test('dispose during previous release wait prevents a new microphone stream from staying live', async () => {
+  const app = harness();
+  const first = app.recorder.start();
+  const stream = app.stream();
+  app.requests[0].resolve(stream);
+  await first;
+  const stopping = app.recorder.stop();
+  const pending = app.recorder.start();
+  app.recorder.dispose();
+  const lateStream = app.stream();
+  app.requests[1].resolve(lateStream);
+  await stopping;
+  assert.equal((await pending).reason, 'aborted');
+  assert.equal(stream.track.stopped, true);
+  assert.equal(lateStream.track.stopped, true);
+});
+
+test('stop during previous release wait cancels the pending start without asking for the microphone', async () => {
+  const app = harness();
+  const first = app.recorder.start();
+  app.requests[0].resolve(app.stream());
+  await first;
+  const pending = app.recorder.start();
+  const stopping = app.recorder.stop();
+  assert.equal((await pending).reason, 'aborted');
+  await stopping;
+  assert.equal(app.requests.length, 1);
+  assert.equal(app.recorder.isBusy(), false);
+});

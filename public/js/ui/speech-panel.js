@@ -1,5 +1,5 @@
 import { button, node } from './dom.js';
-import { speechMessage } from './messages.js';
+import { resetFailedHint, speechMessage } from './messages.js';
 import { createSpeechController } from './speech-controller.js';
 import { recordSpeechEvent } from '../speech/diagnostics.js';
 
@@ -62,7 +62,7 @@ export function createSpeechPanel({ speaker, playback = speaker, recognizer, rec
               status.append(node('small', '練習の続きから再開します。キーボードのマイクでも入力できます。'));
             }
           } else if (message !== 'no-data') {
-            status.append(node('small', '立て直しても声が届きませんでした。Safari のタブを閉じて開き直すか、「キーボードで入力」を押してキーボードのマイクで話してください。'));
+            status.append(node('small', resetFailedHint()));
           }
         }
       } else status.textContent = message;

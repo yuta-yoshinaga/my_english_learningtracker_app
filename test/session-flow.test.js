@@ -27,6 +27,13 @@ test('session rejects a stale presentation id', () => {
   assert.equal(flow.current(), 'a');
 });
 
+test('two quick ratings for one rendered card advance the flow once', () => {
+  const flow = createSessionFlow(['a', 'b']);
+  assert.equal(flow.rate('good', 'a'), true);
+  assert.equal(flow.rate('good', 'a'), false);
+  assert.equal(flow.current(), 'b');
+  assert.deepEqual(flow.results(), { again: 0, good: 1, easy: 0, uniqueCards: 1 });
+});
 
 test('session snapshot restores queue, counts, and presentation position', () => {
   const flow = createSessionFlow(['a', 'b']);

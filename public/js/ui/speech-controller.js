@@ -68,10 +68,11 @@ export function createSpeechController({ recognizer, recorder, speaker, onMode =
     if (recorder.isBusy?.()) {
       const waitForRecorder = () => {
         if (disposed || token !== attempt || mode !== 'listening') return;
-        if (recorder.isBusy()) { waitTimer = later(waitForRecorder, 50); return; }
+        if (recorder.isBusy() && Date.now() - waitStarted < 3000) { waitTimer = later(waitForRecorder, 50); return; }
         recordSpeechEvent('wait', { ms: 300 });
         waitTimer = later(begin, 300);
       };
+      const waitStarted = Date.now();
       waitTimer = later(waitForRecorder, 50);
     } else if (wait) {
       recordSpeechEvent('wait', { ms: 300 });
@@ -132,12 +133,13 @@ export function createSpeechController({ recognizer, recorder, speaker, onMode =
       if (!busy) { speaker.speak(text, options); return; }
       const waitForRelease = () => {
         if (disposed || token !== attempt) return;
-        if (recorder.isBusy?.()) { waitTimer = later(waitForRelease, 50); return; }
+        if (recorder.isBusy?.() && Date.now() - waitStarted < 3000) { waitTimer = later(waitForRelease, 50); return; }
         waitTimer = later(() => {
           waitTimer = null;
           if (!disposed && token === attempt) speaker.speak(text, options);
         }, 300);
       };
+      const waitStarted = Date.now();
       waitTimer = later(waitForRelease, 50);
     },
     leave() { transition('idle'); },
