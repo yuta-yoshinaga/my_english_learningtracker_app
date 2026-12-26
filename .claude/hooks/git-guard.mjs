@@ -27,7 +27,10 @@ function overwrittenPaths({ name, args }) {
 function lostWork(item) {
   const { name, args } = item;
   if (name === 'stash' && ['drop', 'clear'].includes(args[0])) return gitAs(item, 'stash', 'list');
-  if (name === 'clean' && has(args, '-f', '--force')) return gitAs(item, 'clean', '-n', ...args);
+  if (name === 'clean' && has(args, '-f', '--force')) {
+    // Git accepts shortened options, and any spelling of --no-dry-run would make this call delete files.
+    return gitAs(item, 'clean', '-n', ...args.filter(arg => !arg.startsWith('--no-d')));
+  }
   const paths = overwrittenPaths(item);
   if (!paths.length) return '';
   // Git refuses paths outside the repository, and then the real command fails as well.

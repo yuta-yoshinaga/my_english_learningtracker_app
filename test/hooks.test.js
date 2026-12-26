@@ -105,6 +105,8 @@ test('git guard protects untracked files and stashes', t => {
   repo.write('new.txt', 'x');
   assert.match(repo.ask('git-guard', 'git clean -fd'), /new\.txt/);
   assert.equal(repo.ask('git-guard', 'git clean -nd'), '');
+  assert.match(repo.ask('git-guard', 'git clean --no-dry-run -fd'), /new\.txt/);
+  assert.ok(existsSync(join(repo.dir, 'new.txt')), 'the guard only looks');
   repo.write('a file.txt', 'two\n');
   repo.git('stash');
   for (const command of ['git stash drop', 'git stash clear']) assert.match(repo.ask('git-guard', command), /stash/, command);
