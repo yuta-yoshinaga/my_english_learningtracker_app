@@ -31,9 +31,9 @@ for (let round = 0; round < 24 && inARow < 3; round += 1) {
 const failures = stale.map(path => `not live: ${path}`);
 if (!stale.length && inARow < 3) failures.push('the live files keep changing');
 const expect = (what, actual, wanted) => { if (actual !== wanted) failures.push(`${what}: ${actual}, expected ${wanted}`); };
-const home = await live('/');
+const pages = await Promise.all(['/', '/js/app.js', '/no-such-page'].map(async path => ({ path, headers: (await live(path)).headers })));
 for (const [, name, value] of (await readFile(new URL('_headers', root), 'utf8')).matchAll(/^ +([\w-]+): (.+)$/gm)) {
-  expect(`header ${name}`, home.headers.get(name), value.trim());
+  for (const { path, headers } of pages) expect(`${name} of ${path}`, headers.get(name), value.trim());
 }
 const missing = await live('/no-such-page');
 expect('unknown page', missing.status, 404);
@@ -44,4 +44,4 @@ expect('transcription without a passcode', (await live('/api/transcribe', { meth
 
 for (const failure of failures) console.error(`FAIL ${failure}`);
 if (failures.length) process.exit(1);
-console.log('The live site matches this checkout.');
+console.log('The live app matches this checkout, and the speech API demands a passcode.');

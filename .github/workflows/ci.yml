@@ -89,15 +89,15 @@ jobs:
           bun-version: '1.4.4'
       # Re-running an old run must not put old code back.
       - name: Is this still the newest commit?
-        id: newest
         run: |
           head=$(git ls-remote origin refs/heads/main)
-          if [ "${head%%[[:space:]]*}" = "$GITHUB_SHA" ]; then echo "yes=true" >> "$GITHUB_OUTPUT"
-          else echo "::warning::Nothing was deployed: main has moved on, and the run of its newest commit deploys."; fi
+          if [ "${head%%[[:space:]]*}" != "$GITHUB_SHA" ]; then
+            echo "::error::Nothing was deployed: this is not the newest commit of main. The run of that commit deploys."
+            exit 1
+          fi
       - run: bun install --frozen-lockfile
       # The PASSCODE secret stays on the Worker between deploys; wrangler fails if it is missing.
       - name: Deploy to Cloudflare Workers
-        if: steps.newest.outputs.yes == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -108,5 +108,4 @@ jobs:
           fi
           bun run deploy
       - name: Check the live site
-        if: steps.newest.outputs.yes == 'true'
         run: bun run verify-live

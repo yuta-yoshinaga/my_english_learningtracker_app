@@ -69,12 +69,16 @@ test('commit guard finds secrets and conflicts, also when add and commit are cha
   assert.equal(repo.ask('commit-guard', 'git status'), '');
   repo.write('new.txt', `${HEAD} HEAD\n`);
   assert.match(repo.ask('commit-guard', commit), /conflict markers/);
+  repo.write('new.txt', `${'>'.repeat(7)} topic\n`);
+  assert.match(repo.ask('commit-guard', commit), /conflict markers/);
 });
 
 test('commit guard refuses a private address and a failing check', t => {
   const repo = repository(t);
   // This repository has no package.json, so the check itself must fail.
   assert.match(repo.ask('commit-guard', 'git commit -m x', { COMMIT_GUARD_SKIP_CHECK: '' }), /bun run check/);
+  repo.write('package.json', '{"scripts":{"check":"true"}}');
+  assert.equal(repo.ask('commit-guard', 'git commit -m x', { COMMIT_GUARD_SKIP_CHECK: '' }), '');
   repo.git('config', 'user.email', 'someone@example.com');
   assert.match(repo.ask('commit-guard', 'git commit -m x'), /noreply/);
 });
@@ -90,7 +94,7 @@ test('git guard knows the everyday ways to lose work', t => {
     'git checkout -f', 'git switch -f main', 'git switch --discard-changes main', 'git rm -rf "a file.txt"',
     "# don't lose work\ngit reset --hard", 'echo "a << b"\ngit reset --hard', 'if true; then git reset --hard; fi',
     '! git reset --hard', 'time git reset --hard', 'env A=1 git reset --hard', 'git --git-dir .git reset --hard',
-    'echo "$(git reset --hard)"', '{ git reset --hard; }', 'git restore "a file.txt" 2> /dev/null',
+    'echo "$(git reset --hard)"', '/usr/bin/git reset --hard', 'cd - && git reset --hard', '{ git reset --hard; }', 'git restore "a file.txt" 2> /dev/null',
     'git checkout -- "a file.txt" > /dev/null 2>&1 || true'];
   for (const command of commands) assert.equal(repo.ask('git-guard', command), '', command);
   repo.write('a file.txt', 'two\n');
@@ -106,6 +110,7 @@ test('git guard protects untracked files and stashes', t => {
   assert.match(repo.ask('git-guard', 'git clean -fd'), /new\.txt/);
   assert.equal(repo.ask('git-guard', 'git clean -nd'), '');
   assert.match(repo.ask('git-guard', 'git clean --no-dry-run -fd'), /new\.txt/);
+  assert.match(repo.ask('git-guard', 'git clean --no-dry -fd'), /new\.txt/);
   assert.ok(existsSync(join(repo.dir, 'new.txt')), 'the guard only looks');
   repo.write('a file.txt', 'two\n');
   repo.git('stash');
@@ -132,7 +137,10 @@ test('the guards look where the command runs', t => {
 
   repo.write('new.txt', `${HEAD} HEAD\n`);
   assert.match(repo.ask('commit-guard', `cd ${repo.dir} && git commit -m x`, {}, other.dir), /conflict/);
+  other.git('config', 'user.email', 'a@example.com');
   assert.equal(repo.ask('commit-guard', `git -C ${other.dir} commit -m x`), '');
+  assert.equal(repo.ask('git-guard', `git -C ${other.dir} push --mirror`), '');
+  assert.match(repo.ask('git-guard', `git --git-dir=${repo.dir}/.git --work-tree=${repo.dir} reset --hard`, {}, other.dir), /a file\.txt/);
 });
 
 test('git guard knows other spellings of publishing everything', t => {
@@ -188,6 +196,14 @@ test('a guard never runs a program that the command names', t => {
     assert.equal(existsSync(ran), false, command);
   }
   assert.match(repo.ask('git-guard', `git -c ${setting} reset --hard`), /a file\.txt/);
+  repo.write('.gitattributes', '*.txt filter=f\n');
+  mkdirSync(join(repo.dir, 'bin'));
+  writeFileSync(join(repo.dir, 'bin/git'), `#!/bin/sh\necho x > '${ran}'\n`, { mode: 0o755 });
+  for (const command of [`git -c filter.f.clean=${trap} reset --hard`, `PATH=${join(repo.dir, 'bin')} git reset --hard`,
+    'git --config-env=filter.f.clean=TRAP reset --hard']) {
+    assert.match(repo.ask('git-guard', command, { TRAP: trap }), /a file\.txt/, command);
+    assert.equal(existsSync(ran), false, command);
+  }
   repo.git('config', 'core.fsmonitor', trap);
   repo.ask('git-guard', 'git reset --hard');
   assert.equal(existsSync(ran), false, 'repository configuration');
