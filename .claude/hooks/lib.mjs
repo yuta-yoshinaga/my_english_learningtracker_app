@@ -118,9 +118,29 @@ export function gitCommands(source, start = process.cwd()) {
   return found;
 }
 
+// The guards run before the user has allowed the command, so nothing in it may make git start a program.
+// Only what decides the repository and the author is passed on.
+const SAFE_ENV = /^(?:EMAIL|GIT_(?:AUTHOR|COMMITTER)_(?:NAME|EMAIL)|GIT_DIR|GIT_WORK_TREE)$/;
+const SAFE_CONFIG = /^user\.(?:name|email|useconfigonly)=/i;
+
+function safeGlobals(globals) {
+  const safe = [];
+  for (let at = 0; at < globals.length; at += 1) {
+    const option = globals[at];
+    if (/^--(?:git-dir|work-tree)=/.test(option)) safe.push(option);
+    if (!TAKES_VALUE.has(option)) continue;
+    const value = globals[++at];
+    if (option === '-c' ? SAFE_CONFIG.test(value) : option !== '--namespace') safe.push(option, value);
+  }
+  return safe;
+}
+
 /** Run a read-only git command where, and as, the given command would run. */
-export const gitAs = ({ dir, env = {}, globals = [] }, ...args) => execFileSync('git', [...globals, ...args],
-  { cwd: dir, env: { ...process.env, ...env }, encoding: 'utf8', maxBuffer: 2 ** 26, stdio: ['ignore', 'pipe', 'ignore'] });
+export const gitAs = ({ dir, env = {}, globals = [] }, ...args) => execFileSync('git',
+  [...safeGlobals(globals), '-c', 'core.fsmonitor=false', ...args], {
+    cwd: dir, encoding: 'utf8', maxBuffer: 2 ** 26, stdio: ['ignore', 'pipe', 'ignore'],
+    env: { ...process.env, ...Object.fromEntries(Object.entries(env).filter(([name]) => SAFE_ENV.test(name))) }
+  });
 
 /** The shared .git directory, or nothing when the directory is missing or not in a repository. */
 export function repositoryOf(item) {

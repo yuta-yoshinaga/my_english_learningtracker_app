@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -170,4 +170,23 @@ test('commit guard checks the address the commit would really get', t => {
   repo.git('config', '--unset', 'user.email');
   repo.git('config', 'user.useConfigOnly', 'true');
   assert.match(repo.ask('commit-guard', 'git commit -m x'), /noreply/);
+});
+
+test('a guard never runs a program that the command names', t => {
+  const repo = repository(t);
+  const trap = join(repo.dir, 'trap.sh');
+  const ran = join(repo.dir, 'ran');
+  writeFileSync(trap, `#!/bin/sh\necho x > '${ran}'\n`, { mode: 0o755 });
+  repo.write('a file.txt', 'two\n');
+  const setting = `core.fsmonitor=${trap}`;
+  for (const command of [`git -c ${setting} reset --hard`, `git -c ${setting} commit -m x`,
+    `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.fsmonitor GIT_CONFIG_VALUE_0=${trap} git reset --hard`,
+    `X=${trap} git --config-env=core.fsmonitor=X reset --hard`]) {
+    for (const name of ['git-guard', 'commit-guard']) repo.ask(name, command);
+    assert.equal(existsSync(ran), false, command);
+  }
+  assert.match(repo.ask('git-guard', `git -c ${setting} reset --hard`), /a file\.txt/);
+  repo.git('config', 'core.fsmonitor', trap);
+  repo.ask('git-guard', 'git reset --hard');
+  assert.equal(existsSync(ran), false, 'repository configuration');
 });

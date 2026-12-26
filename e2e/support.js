@@ -1,11 +1,7 @@
 import { expect, test as base } from '@playwright/test';
 
 /** Replace microphone, recorder and recognizer: test browsers have none, and tests must not need one. */
-function fakeMedia({ passcode }) {
-  if (passcode && !sessionStorage.seeded) {
-    sessionStorage.seeded = '1';
-    localStorage.setItem('english-tracker-passcode-v1', passcode);
-  }
+function fakeMedia() {
   window.fake = { tracks: [], recognitions: 0, permissionDelay: 10 };
   const media = { getUserMedia: () => new Promise(resolve => {
     setTimeout(() => {
@@ -46,14 +42,17 @@ function fakeMedia({ passcode }) {
 /** `lesson` is an open lesson; `lesson.api` steers and records the calls to the speech API. */
 export const test = base.extend({
   passcode: ['good', { option: true }],
-  lesson: async ({ page, passcode }, use) => {
+  // What the browser already has in localStorage when the page opens.
+  storageState: ({ passcode, baseURL }, use) => use({ cookies: [], origins: passcode
+    ? [{ origin: baseURL, localStorage: [{ name: 'english-tracker-passcode-v1', value: passcode }] }] : [] }),
+  lesson: async ({ page }, use) => {
     const errors = [];
     page.on('pageerror', error => errors.push(String(error)));
     page.on('console', message => {
       if (/Content.Security.Policy|Refused to/i.test(message.text())) errors.push(message.text());
     });
     const api = { calls: [], text: 'I think chat works better', status: 200, offline: false, delay: 0 };
-    await page.addInitScript(fakeMedia, { passcode });
+    await page.addInitScript(fakeMedia);
     await page.route('**/api/**', async route => {
       const request = route.request();
       api.calls.push(new URL(request.url()).pathname);
