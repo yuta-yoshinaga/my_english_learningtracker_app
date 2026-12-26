@@ -25,16 +25,10 @@ export function createSpeechController({ recognizer, recorder, speaker, onMode =
     return token;
   };
 
-  const listen = () => {
-    if (disposed || mode === 'starting' || mode === 'recording') return;
-    if (mode === 'listening') {
-      if (waitTimer !== null) { transition('idle', { message: '' }); return; }
-      // stop() keeps what was already said; abort() would throw it away.
-      recognition?.stop();
-      return;
-    }
+  const beginListening = ({ alreadyListening = false } = {}) => {
     const wait = Boolean(speaker.isActive?.() || playbackActive() || recognizer.isClosing?.() || recorder.isBusy?.());
-    const attempt = transition('listening', { message: wait ? '準備中…' : '準備中…' });
+    const attempt = alreadyListening ? token : transition('listening', { message: '準備中…' });
+    if (alreadyListening) onMode(mode, '準備中…');
     const begin = () => {
       waitTimer = null;
       if (disposed || token !== attempt || mode !== 'listening') return;
@@ -77,6 +71,26 @@ export function createSpeechController({ recognizer, recorder, speaker, onMode =
       recordSpeechEvent('wait', { ms: 300 });
       waitTimer = later(begin, 300);
     } else begin();
+  };
+
+  const listen = () => {
+    if (disposed || mode === 'starting' || mode === 'recording') return;
+    if (mode === 'listening') {
+      if (waitTimer !== null) { transition('idle', { message: '' }); return; }
+      // stop() keeps what was already said; abort() would throw it away.
+      recognition?.stop();
+      return;
+    }
+    beginListening();
+  };
+
+  const restart = () => {
+    if (disposed || mode !== 'listening') return;
+    token += 1;
+    if (waitTimer !== null) { clear(waitTimer); waitTimer = null; }
+    recognition?.abort();
+    recognition = null;
+    beginListening({ alreadyListening: true });
   };
 
   const record = async () => {
@@ -122,6 +136,7 @@ export function createSpeechController({ recognizer, recorder, speaker, onMode =
   return {
     get mode() { return mode; },
     listen,
+    restart,
     record,
     finishRecording,
     play(text, options) {

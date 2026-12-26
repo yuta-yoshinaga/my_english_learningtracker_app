@@ -28,6 +28,7 @@ export function createSpeechPanel({ speaker, recognizer, recorder, rate, text,
   let alive = true;
   let audio = null;
   let primary;
+  let redoButton;
   let recordButton;
   let ownButton;
   let sampleButton;
@@ -56,6 +57,7 @@ export function createSpeechPanel({ speaker, recognizer, recorder, rate, text,
   const controller = createSpeechController({ recognizer, recorder, speaker,
     onMode(mode, message = '') {
       if (!alive) return;
+      if (redoButton) redoButton.hidden = !showSample || (mode !== 'listening' && mode !== 'transcribing');
       primary.textContent = mode === 'listening' ? '止める' : mode === 'transcribing' ? '中止' : '話す';
       primary.classList.toggle('is-active', mode === 'listening' || mode === 'transcribing');
       primary.disabled = mode === 'starting' || mode === 'recording';
@@ -160,11 +162,14 @@ export function createSpeechPanel({ speaker, recognizer, recorder, rate, text,
     }
     controller.listen();
   }, 'primary');
+  redoButton = button('やり直す', () => controller.restart(), 'secondary');
+  redoButton.classList.add('speech-restart-button');
+  redoButton.hidden = true;
   if (!recognizer.supported) {
     primary.hidden = true;
     explain.textContent += ' 音声入力に対応していません。';
   }
-  speakRow.append(primary);
+  speakRow.append(redoButton, primary);
   afterRow.append(button('話さずに評価する', () => element.dispatchEvent(new CustomEvent('skip-rating')), 'text-button'));
   element.append(status, explain);
   element.append(sampleRow, speakRow, afterRow);

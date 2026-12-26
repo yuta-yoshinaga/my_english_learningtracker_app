@@ -25,7 +25,7 @@ function setup() {
   const transcripts = [];
   const controller = createSpeechController({ recognizer, recorder, speaker,
     onMode: mode => changes.push(mode), onTranscript: text => transcripts.push(text) });
-  return { controller, pending, calls, changes, transcripts,
+  return { controller, pending, calls, changes, transcripts, recorder,
     resolveStart(value) { startResolve(value); } };
 }
 
@@ -231,4 +231,134 @@ test('a recorded take is offered for playback even when it could not be transcri
   assert.match(events[1][1], /止める/);
   assert.equal(events[2][0], 'transcribing');
   assert.deepEqual(events.slice(3), [['idle', 'offline'], ['voice', 'blob:take']]);
+});
+
+test('restart aborts the old handle and starts a fresh take without exposing late results', async () => {
+  const results = [];
+  const voices = [];
+  const handles = [];
+  const recognizer = { listen() {
+    let resolve;
+    const result = new Promise(done => { resolve = done; });
+    const handle = { result, resolve, aborted: false, abort() { this.aborted = true; }, stop() {} };
+    handles.push(handle);
+    return handle;
+  } };
+  const controller = createSpeechController({ recognizer,
+    recorder: { isBusy: () => false }, speaker: { cancel() {}, speak() {} },
+    onTranscript: value => results.push(value), onVoice: value => voices.push(value) });
+  controller.listen();
+  controller.restart();
+  assert.equal(handles[0].aborted, true);
+  assert.equal(handles.length, 2);
+  handles[0].resolve({ ok: true, transcript: 'stale', url: 'blob:stale' });
+  handles[1].resolve({ ok: true, transcript: 'fresh', url: 'blob:fresh' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(results, ['fresh']);
+  assert.deepEqual(voices, ['blob:fresh']);
+});
+
+test('restart checks closing only after abort and waits before starting', () => {
+  const jobs = new Map();
+  let next = 0;
+  let closing = false;
+  let starts = 0;
+  const recognizer = { isClosing: () => closing, listen() {
+    starts++;
+    return { result: new Promise(() => {}), abort() { closing = true; }, stop() {} };
+  } };
+  const controller = createSpeechController({ recognizer,
+    recorder: { isBusy: () => false }, speaker: { cancel() {}, speak() {} },
+    setTimeout(fn, ms) { const id = ++next; jobs.set(id, { fn, ms }); return id; },
+    clearTimeout(id) { jobs.delete(id); } });
+  controller.listen();
+  assert.equal(starts, 1);
+  controller.restart();
+  assert.equal(starts, 1);
+  const job = [...jobs.values()][0];
+  assert.equal(job.ms, 300);
+  jobs.clear(); job.fn();
+  assert.equal(starts, 2);
+});
+
+test('restart waits while recorder is busy', () => {
+  const jobs = new Map();
+  let next = 0;
+  let busy = false;
+  let starts = 0;
+  const recognizer = { listen() { starts++; return { result: new Promise(() => {}), abort() {}, stop() {} }; } };
+  const controller = createSpeechController({ recognizer,
+    recorder: { isBusy: () => busy }, speaker: { cancel() {}, speak() {} },
+    setTimeout(fn, ms) { const id = ++next; jobs.set(id, { fn, ms }); return id; },
+    clearTimeout(id) { jobs.delete(id); } });
+  controller.listen();
+  busy = true;
+  controller.restart();
+  assert.equal(starts, 1);
+  assert.equal([...jobs.values()][0].ms, 50);
+  let [id, job] = [...jobs.entries()][0]; jobs.delete(id);
+  busy = false;
+  job.fn();
+  [id, job] = [...jobs.entries()][0]; jobs.delete(id);
+  assert.equal(job.ms, 300);
+  job.fn();
+  assert.equal(starts, 2);
+});
+
+test('restart is inert outside listening and after dispose', async () => {
+  let starts = 0;
+  const recognizer = { listen() { starts++; return { result: new Promise(() => {}), abort() {}, stop() {} }; } };
+  const app = setup();
+  app.controller.restart();
+  const starting = app.controller.record();
+  app.controller.restart();
+  app.resolveStart({ ok: true });
+  await starting;
+  app.controller.restart();
+  assert.equal(app.calls.filter(call => call === 'recorder.stop').length, 0);
+  assert.equal(app.controller.mode, 'recording');
+  const recording = setup();
+  const startRecording = recording.controller.record();
+  recording.resolveStart({ ok: true });
+  await startRecording;
+  recording.controller.restart();
+  assert.equal(recording.calls.filter(call => call === 'recorder.stop').length, 0);
+  assert.equal(recording.controller.mode, 'recording');
+  const controller = createSpeechController({ recognizer, recorder: { isBusy: () => false },
+    speaker: { cancel() {}, speak() {} } });
+  controller.listen();
+  controller.dispose();
+  controller.restart();
+  assert.equal(starts, 1);
+});
+
+test('restart during preparation replaces the pending listen instead of starting twice', () => {
+  const jobs = new Map();
+  let next = 0;
+  let starts = 0;
+  const recognizer = { isClosing: () => true, listen() { starts++; return { result: new Promise(() => {}), abort() {}, stop() {} }; } };
+  const controller = createSpeechController({ recognizer,
+    recorder: { isBusy: () => false }, speaker: { cancel() {}, speak() {} },
+    setTimeout(fn, ms) { const id = ++next; jobs.set(id, { fn, ms }); return id; },
+    clearTimeout(id) { jobs.delete(id); } });
+  controller.listen();
+  controller.restart();
+  assert.equal(jobs.size, 1);
+  const job = [...jobs.values()][0];
+  jobs.clear();
+  job.fn();
+  assert.equal(starts, 1);
+  assert.equal(jobs.size, 0);
+});
+
+test('restart never reports idle while replacing a listening take', () => {
+  const modes = [];
+  const recognizer = { listen() { return { result: new Promise(() => {}), abort() {}, stop() {} }; } };
+  const controller = createSpeechController({ recognizer,
+    recorder: { isBusy: () => false }, speaker: { cancel() {}, speak() {} },
+    onMode: mode => modes.push(mode) });
+  controller.listen();
+  controller.restart();
+  assert.equal(modes.includes('idle'), false);
+  assert.deepEqual(modes, ['listening', 'listening']);
 });

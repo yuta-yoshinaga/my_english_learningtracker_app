@@ -5,7 +5,8 @@ import { UNITS } from '../public/js/content/index.js';
 
 // The steps share one running app, as on a real phone, so their order matters.
 let heard = '';
-const phone = await launchApp({ ios: true, transcribe: () => heard });
+let transcribe = () => heard;
+const phone = await launchApp({ ios: true, transcribe: () => transcribe() });
 const { tap, text } = phone;
 const today = () => Object.values(phone.state().days)[0];
 const unit = UNITS[0];
@@ -27,6 +28,30 @@ test('speaking asks for the passcode once and keeps the microphone off until the
   phone.byLabel('input', '合言葉').value = ' Good ';
   await tap('保存');
   assert.match(text(), /合言葉を保存しました/);
+});
+
+test('redoing a phrase take discards it, then stop sends one take and exposes one result', async () => {
+  await phone.visit(`/unit/${unit.id}`);
+  await tap('全部通して練習');
+  assert.equal(phone.labels().includes('やり直す'), false);
+  const transcribes = () => phone.requests.filter(path => path === '/api/transcribe').length;
+  await tap('話す');
+  assert.ok(phone.labels().includes('やり直す'));
+  await tap('やり直す');
+  assert.equal(transcribes(), 0);
+  assert.equal(phone.all('.rating-row').length, 0);
+  assert.equal(phone.text().includes('聞こえた英文:'), false);
+  assert.ok(phone.tracks.filter(track => track.live).length <= 1);
+  await new Promise(resolve => setTimeout(resolve, 80));
+  await phone.settle();
+  assert.match(text(), /どうぞ、話してください/);
+  heard = phrases[0].en;
+  await tap('止める');
+  assert.equal(transcribes(), 1);
+  assert.equal(phone.labels().includes('やり直す'), false);
+  assert.equal(phone.all('.rating-row').length, 1);
+  assert.equal(phone.tracks.filter(track => track.live).length, 0);
+  assert.equal(phone.state(), null);
 });
 
 test('a spoken phrase shows the missed words, can be replayed and is counted as speaking', async () => {
@@ -84,10 +109,12 @@ test('a question accepts speech, checks the pattern and leads to the result', as
   await tap('確認する');
   assert.match(text(), /まず一文/);
   await tap('質問を聞く');
+  assert.equal(phone.labels().includes('やり直す'), false);
   await tap('日本語を見る');
   assert.equal(phone.all('.talk-screen p').some(item => /[ぁ-ん]/.test(item.textContent)), true);
   heard = 'Bananas yellow.';
   await tap('話す');
+  assert.equal(phone.labels().includes('やり直す'), false);
   await tap('止める');
   const answer = phone.byLabel('textarea', '英語の回答');
   assert.equal(answer.value, heard);
@@ -114,6 +141,25 @@ test('learned phrases hide their English until asked', async () => {
   await tap('全部通して練習');
   assert.ok(phone.labels().includes('英文を見る'));
   assert.equal(phone.all('.phrase-answer .frame').length, 0);
+  await tap('話す');
+  await tap('やり直す');
+  assert.ok(phone.labels().includes('英文を見る'));
+  assert.equal(phone.all('.phrase-answer .frame').length, 0);
+
+  let resolveTranscript;
+  transcribe = () => new Promise(resolve => { resolveTranscript = resolve; });
+  await tap('止める');
+  await new Promise(resolve => setTimeout(resolve, 10));
+  await phone.settle();
+  assert.ok(phone.labels().includes('やり直す'));
+  await tap('やり直す');
+  resolveTranscript(phrases[0].en);
+  await phone.settle();
+  assert.ok(phone.labels().includes('英文を見る'));
+  assert.equal(phone.all('.phrase-answer .frame').length, 0);
+  assert.equal(phone.all('.rating-row').length, 0);
+  assert.equal(phone.text().includes('聞こえた英文:'), false);
+  transcribe = () => heard;
   await tap('英文を見る');
   assert.equal(phone.all('.phrase-answer .frame')[0].textContent, phrases[0].en);
   await tap('やめる');
