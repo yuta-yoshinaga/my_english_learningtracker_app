@@ -11,6 +11,7 @@ export function createRecorder({
   let stream = null;
   let chunks = [];
   let objectUrl = null;
+  let clip = null;
   let generation = 0;
   let pending = false;
   let disposed = false;
@@ -38,8 +39,10 @@ export function createRecorder({
     if (stream === target) stream = null;
     const bytes = chunks.reduce((sum, chunk) => sum + chunk.size, 0);
     const actualType = chunks.find(chunk => chunk.type)?.type || recording.mimeType || '';
-    const url = chunks.length && !disposed ? URL.createObjectURL(new Blob(chunks, { type: actualType })) : null;
-    if (url) objectUrl = url;
+    clip = chunks.length && !disposed ? new Blob(chunks, { type: actualType }) : null;
+    const url = clip ? URL.createObjectURL(clip) : null;
+    // The previous take stays playable until a new one exists.
+    if (url) { if (objectUrl) URL.revokeObjectURL(objectUrl); objectUrl = url; }
     recordSpeechEvent('tracks released', {});
     recordSpeechEvent('recorder result', { chunks: chunks.length, bytes, mimeType: actualType });
     captureBusy = false;
@@ -53,7 +56,7 @@ export function createRecorder({
     const priorRelease = releasePromise;
     if (priorRelease) await priorRelease;
     if (request !== generation || disposed) return { ok: false, reason: 'aborted' };
-    revokeUrl();
+    clip = null;
     chunks = [];
     pending = true;
     recordSpeechEvent('mic request', {});
@@ -161,6 +164,6 @@ export function createRecorder({
     else if (stream) { stopTracks(stream); stream = null; }
     revokeUrl();
   };
-  return { supported, start, stop, dispose, isBusy: () => pending || captureBusy || Boolean(releasePromise),
+  return { supported, start, stop, dispose, recording: () => clip, isBusy: () => pending || captureBusy || Boolean(releasePromise),
     setOnUnexpectedStop(callback) { unexpectedStop = typeof callback === 'function' ? callback : () => {}; } };
 }

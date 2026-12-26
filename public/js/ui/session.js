@@ -42,12 +42,11 @@ export function createSession({ position, onClose, onRate }) {
 }
 
 export function createSessionCard({ card, state, position, speaker,
-  playback, recognizer, recorder, onClose, onRate, onSpoken, onReset, onSpeechEvent, onAudioUsed, canReset }) {
+  playback, recognizer, recorder, onClose, onRate, onSpoken, passcode }) {
   const wrapper = createSession({ position, onClose, onRate });
   let cardView;
   const rateRow = () => wrapper.ratings(state.cards[card.id] ?? null);
-  const speechPanel = createSpeechPanel({ speaker, playback, recognizer, recorder, onReset, onSpeechEvent,
-    onAudioUsed, canReset, rate: state.settings.rate,
+  const speechPanel = createSpeechPanel({ speaker, playback, recognizer, recorder, passcode, rate: state.settings.rate,
     text: card.kind === 'phrase' ? card.en : card.questionEn, showSample: card.kind === 'phrase',
     recommendTypingOnly: card.kind === 'talk',
     onTranscript: transcript => { onSpoken(); cardView.setTranscript(transcript); },

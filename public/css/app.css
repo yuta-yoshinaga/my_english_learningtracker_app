@@ -133,3 +133,7 @@ textarea { min-height: 108px; resize: vertical; }
 }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; } }
+.passcode-form { display: flex; flex-wrap: wrap; gap: 6px; }
+.passcode-form > p { width: 100%; margin: 0; }
+.passcode-form > input { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 8px; font: inherit; font-size: 16px; }
+.passcode-form > button { flex: 0 0 auto; width: auto; }

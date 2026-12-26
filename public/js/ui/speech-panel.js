@@ -1,14 +1,16 @@
 import { button, node } from './dom.js';
-import { resetFailedHint, speechMessage } from './messages.js';
+import { speechMessage } from './messages.js';
+import { createPasscodeForm } from './passcode-form.js';
 import { createSpeechController } from './speech-controller.js';
 import { recordSpeechEvent } from '../speech/diagnostics.js';
 
 const SERVICE_NOTICE = '音声認識にはAppleまたはGoogleのブラウザー音声サービスを使います。このアプリ自体は音声を保存・送信しません。';
+const CLOUD_NOTICE = '「話す」の録音は、文字にするためCloudflareに送ります。録音は保存しません。';
+const QUIET_REASONS = new Set(['aborted', 'no-result', 'no-start', 'timeout', 'no-data', 'offline', 'busy', 'server']);
 let serviceNoticeShown = false;
 
 export function createSpeechPanel({ speaker, playback = speaker, recognizer, recorder, rate, text,
-  showSample = true, recommendTypingOnly = false, onTranscript, onRecorded, onReset, onSpeechEvent, onAudioUsed,
-  canReset = () => true }) {
+  showSample = true, recommendTypingOnly = false, onTranscript, onRecorded, passcode }) {
   const element = node('section');
   element.className = 'speech-panel';
   const status = node('p');
@@ -22,6 +24,7 @@ export function createSpeechPanel({ speaker, playback = speaker, recognizer, rec
   speakRow.className = 'speech-speak-row';
   const afterRow = node('div');
   afterRow.className = 'speech-after-row';
+  const notice = recognizer.manualStop ? CLOUD_NOTICE : SERVICE_NOTICE;
   let alive = true;
   let audio = null;
   let primary;
@@ -31,11 +34,30 @@ export function createSpeechPanel({ speaker, playback = speaker, recognizer, rec
   let recordedUrl = null;
   let audioPlaying = false;
 
-  const controller = createSpeechController({ recognizer, recorder, speaker, onSpeechEvent, onAudioUsed,
+  const offerPlayback = url => {
+    recordedUrl = url;
+    audio = node('audio');
+    audio.setAttribute('playsinline', '');
+    audio.preload = 'auto';
+    audio.src = url;
+    ownButton.hidden = false;
+    recordButton.textContent = '録音し直す';
+    recordButton.setAttribute('aria-label', '録音し直す');
+    ownButton.textContent = '自分の声';
+    ownButton.setAttribute('aria-label', '自分の声を聞く');
+    sampleButton && (sampleButton.textContent = 'お手本');
+    sampleButton?.setAttribute('aria-label', 'お手本を聞く');
+    ownButton.classList.add('compact-speech-button');
+    recordButton.classList.add('compact-speech-button');
+    sampleButton?.classList.add('compact-speech-button');
+    sampleRow.append(ownButton);
+  };
+
+  const controller = createSpeechController({ recognizer, recorder, speaker,
     onMode(mode, message = '') {
       if (!alive) return;
-      primary.textContent = mode === 'listening' ? '止める' : '話す';
-      primary.classList.toggle('is-active', mode === 'listening');
+      primary.textContent = mode === 'listening' ? '止める' : mode === 'transcribing' ? '中止' : '話す';
+      primary.classList.toggle('is-active', mode === 'listening' || mode === 'transcribing');
       primary.disabled = mode === 'starting' || mode === 'recording';
       if (recordButton) {
         recordButton.textContent = mode === 'starting' || mode === 'recording'
@@ -44,55 +66,32 @@ export function createSpeechPanel({ speaker, playback = speaker, recognizer, rec
         recordButton.classList.toggle('is-active', mode === 'starting' || mode === 'recording');
       }
       const isReasonCode = /^[a-z-]+$/.test(message);
-      if (isReasonCode) {
+      if (message === 'passcode' || message === 'passcode-wrong') {
+        status.replaceChildren(createPasscodeForm({ passcode, message: speechMessage(message), onSaved: () => {
+          if (alive) status.textContent = '合言葉を保存しました。「話す」を押してください。';
+        } }));
+      } else if (isReasonCode) {
         const text = message === 'no-start' ? speechMessage('no-start')
           : message === 'no-result' || message === 'timeout' ? speechMessage('no-result')
           : (recommendTypingOnly && (message === 'no-speech' || message === 'timeout')
           ? (message === 'no-speech' ? '音声が聞こえませんでした。入力してみてください。' : '時間切れです。入力してみてください。')
           : speechMessage(message));
-        status.replaceChildren(document.createTextNode(message === 'no-data' ? '録音できませんでした。' : text));
-        if (message !== 'aborted' && message !== 'no-result' && message !== 'no-start'
-          && message !== 'no-data' && message !== 'timeout') {
-          status.append(node('small', `（コード: ${message}）`));
-        }
-        if (message === 'no-result' || message === 'no-start' || message === 'no-data' || message === 'timeout') {
-          if (canReset()) {
-            status.append(button('音声を立て直す', () => onReset?.(), 'secondary'));
-            if (message !== 'no-data') {
-              status.append(node('small', '練習の続きから再開します。キーボードのマイクでも入力できます。'));
-            }
-          } else if (message !== 'no-data') {
-            status.append(node('small', resetFailedHint()));
-          }
-        }
+        status.replaceChildren(document.createTextNode(text));
+        if (!QUIET_REASONS.has(message)) status.append(node('small', `（コード: ${message}）`));
       } else status.textContent = message;
       status.hidden = status.textContent === '';
       explain.hidden = explain.textContent === '';
     },
     onTranscript: result => {
       if (!alive) return;
-      if (explain.textContent === SERVICE_NOTICE) explain.textContent = '';
+      if (explain.textContent === notice) explain.textContent = '';
       onTranscript?.(result);
     },
+    onVoice: url => { if (alive) offerPlayback(url); },
     onRecorded: url => {
       if (!alive) return;
       onRecorded?.();
-      recordedUrl = url;
-      audio = node('audio');
-      audio.setAttribute('playsinline', '');
-      audio.preload = 'auto';
-      audio.src = url;
-      ownButton.hidden = false;
-      recordButton.textContent = '録音し直す';
-      recordButton.setAttribute('aria-label', '録音し直す');
-      ownButton.textContent = '自分の声';
-      ownButton.setAttribute('aria-label', '自分の声を聞く');
-      sampleButton && (sampleButton.textContent = 'お手本');
-      sampleButton?.setAttribute('aria-label', 'お手本を聞く');
-      ownButton.classList.add('compact-speech-button');
-      recordButton.classList.add('compact-speech-button');
-      sampleButton?.classList.add('compact-speech-button');
-      sampleRow.append(ownButton);
+      offerPlayback(url);
       status.textContent = '録音しました。「自分の声を聞く」で確認できます。';
       status.hidden = false;
     },
@@ -157,7 +156,7 @@ export function createSpeechPanel({ speaker, playback = speaker, recognizer, rec
   primary = button('話す', () => {
     if (!serviceNoticeShown) {
       serviceNoticeShown = true;
-      explain.textContent = SERVICE_NOTICE;
+      explain.textContent = notice;
     }
     controller.listen();
   }, 'primary');

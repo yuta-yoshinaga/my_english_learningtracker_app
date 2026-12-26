@@ -218,3 +218,26 @@ test('stop during previous release wait cancels the pending start without asking
   assert.equal(app.requests.length, 1);
   assert.equal(app.recorder.isBusy(), false);
 });
+
+test('the previous take stays playable when the next one is cancelled', async () => {
+  const revoked = [];
+  let made = 0;
+  class Fake {
+    constructor() { this.mimeType = 'audio/mp4'; }
+    start() {}
+    stop() { this.ondataavailable?.({ data: new Blob(['x']) }); this.onstop?.(); }
+  }
+  let grant = () => Promise.resolve({ getTracks: () => [{ stop() {} }] });
+  const recorder = createRecorder({ mediaDevices: { getUserMedia: () => grant() }, MediaRecorder: Fake, Blob,
+    URL: { createObjectURL: () => `blob:${++made}`, revokeObjectURL: url => revoked.push(url) } });
+  await recorder.start();
+  assert.equal(await recorder.stop(), 'blob:1');
+  grant = () => Promise.reject(Object.assign(new Error('no'), { name: 'NotAllowedError' }));
+  assert.equal((await recorder.start()).ok, false);
+  assert.deepEqual(revoked, []);
+  assert.equal(recorder.recording(), null);
+  grant = () => Promise.resolve({ getTracks: () => [{ stop() {} }] });
+  await recorder.start();
+  assert.equal(await recorder.stop(), 'blob:2');
+  assert.deepEqual(revoked, ['blob:1']);
+});

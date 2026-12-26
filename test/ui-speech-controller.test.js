@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSpeechController } from '../public/js/ui/speech-controller.js';
 
-function setup(onSpeechEvent = () => {}) {
+function setup() {
   const pending = [];
   const calls = [];
   const recognizer = {
@@ -24,24 +24,10 @@ function setup(onSpeechEvent = () => {}) {
   const changes = [];
   const transcripts = [];
   const controller = createSpeechController({ recognizer, recorder, speaker,
-    onMode: mode => changes.push(mode), onTranscript: text => transcripts.push(text), onSpeechEvent });
+    onMode: mode => changes.push(mode), onTranscript: text => transcripts.push(text) });
   return { controller, pending, calls, changes, transcripts,
     resolveStart(value) { startResolve(value); } };
 }
-
-test('deaf speech event is reserved for no-result, no-start, and timeout failures', async () => {
-  for (const reason of ['no-result', 'no-start', 'timeout', 'not-allowed', 'service-not-allowed',
-    'audio-capture', 'network', 'no-speech', 'aborted', 'unsupported']) {
-    const events = [];
-    const app = setup((name, detail) => events.push([name, detail]));
-    app.controller.listen();
-    app.pending[0].resolve({ ok: false, reason });
-    await Promise.resolve();
-    const deafEvents = events.filter(([name]) => name === 'deaf');
-    assert.equal(deafEvents.length, ['no-result', 'no-start', 'timeout'].includes(reason) ? 1 : 0, reason);
-    if (deafEvents.length) assert.deepEqual(deafEvents[0][1], { reason });
-  }
-});
 
 test('recording then speak aborts recording and enters listening', async () => {
   const app = setup();
@@ -226,4 +212,23 @@ test('recognition waits for recorder release plus the settling delay', () => {
   assert.equal(second.ms, 300);
   second.fn();
   assert.equal(starts, 1);
+});
+
+test('a recorded take is offered for playback even when it could not be transcribed', async () => {
+  const events = [];
+  let options;
+  let settle;
+  const controller = createSpeechController({
+    recognizer: { manualStop: true, listen(value) { options = value;
+      return { result: new Promise(resolve => { settle = resolve; }), stop() {}, abort() {} }; } },
+    recorder: { stop: async () => null }, speaker: { cancel() {}, speak() {} },
+    onMode: (mode, message) => events.push([mode, message]), onVoice: url => events.push(['voice', url]) });
+  controller.listen();
+  options.onEvent('onstart', {});
+  options.onEvent('transcribing', {});
+  settle({ ok: false, reason: 'offline', url: 'blob:take' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(events[1][1], /止める/);
+  assert.equal(events[2][0], 'transcribing');
+  assert.deepEqual(events.slice(3), [['idle', 'offline'], ['voice', 'blob:take']]);
 });

@@ -1,15 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resetFailedHint, speechMessage } from '../public/js/ui/messages.js';
+import { speechMessage } from '../public/js/ui/messages.js';
+import { isIOS } from '../public/js/core/device.js';
 
-const iphone = { userAgent: 'Mozilla iPhone', platform: 'iPhone', maxTouchPoints: 5 };
-const desktop = { userAgent: 'Mozilla Chrome', platform: 'Linux', maxTouchPoints: 0 };
-
-test('Safari wording for unheard speech appears on iOS only', () => {
-  for (const reason of ['no-start', 'no-result']) {
-    assert.match(speechMessage(reason, iphone), /Safari/);
-    assert.doesNotMatch(speechMessage(reason, desktop), /Safari/);
+test('every reason of the speech service has its own message', () => {
+  const fallback = speechMessage('something-new');
+  for (const reason of ['passcode', 'passcode-wrong', 'offline', 'busy', 'server', 'no-data', 'no-speech']) {
+    assert.notEqual(speechMessage(reason), fallback, reason);
   }
-  assert.match(resetFailedHint(iphone), /Safari のタブ/);
-  assert.doesNotMatch(resetFailedHint(desktop), /Safari|立て直/);
+  assert.equal(speechMessage('aborted'), '');
+});
+
+test('iOS detection covers iPhone and iPad but not desktops', () => {
+  assert.equal(isIOS({ userAgent: 'Mozilla iPhone' }), true);
+  assert.equal(isIOS({ userAgent: 'Mozilla', platform: 'MacIntel', maxTouchPoints: 5 }), true);
+  assert.equal(isIOS({ userAgent: 'Mozilla', platform: 'MacIntel', maxTouchPoints: 0 }), false);
+  assert.equal(isIOS({ userAgent: 'Mozilla Chrome', platform: 'Linux', maxTouchPoints: 5 }), false);
+  assert.equal(isIOS(), false);
 });

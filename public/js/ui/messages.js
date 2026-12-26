@@ -1,5 +1,3 @@
-import { isIOS } from '../core/audio-reset.js';
-
 const messages = {
   'no-start': '声を聞き取れませんでした。もう一度「話す」を押してください。',
   'no-result': '声を聞き取れませんでした。もう一度「話す」を押してください。',
@@ -9,26 +7,23 @@ const messages = {
   'no-speech': '音声が聞こえませんでした。入力するか、録音してみてください。',
   timeout: '時間切れです。入力するか、録音してみてください。',
   network: '音声サービスに接続できませんでした。',
+  offline: '通信できませんでした。電波を確かめて、もう一度「話す」を押してください。キーボードでも入力できます。',
+  busy: '短い間に使いすぎました。1分ほど待ってから試してください。',
+  server: '文字にできませんでした。もう一度「話す」を押すか、キーボードで入力してください。',
+  'no-data': '録音できませんでした。',
+  passcode: '「話す」を使うには合言葉が必要です。最初の1回だけ入力してください。',
+  'passcode-wrong': '合言葉が違います。入力し直してください。',
   aborted: '',
   unsupported: 'このブラウザーは音声入力に対応していません。',
   'no-microphone': 'マイクが見つかりません。',
   failed: '録音を開始できませんでした。',
-  'recorder-not-allowed': 'このサイトのマイク許可と、設定 > 一般 > キーボード > 音声入力を確認してください。',
+  'recorder-not-allowed': 'このサイトでマイクの使用を許可してください。iPhone ではアドレスバーのメニューの「Webサイトの設定」にあります。',
   'recorder-no-microphone': 'マイクが見つかりません。',
   'recorder-failed': '録音を開始できませんでした。',
   'recorder-aborted': '',
   'recorder-unsupported': 'このブラウザーは録音に対応していません。'
 };
 
-export function resetFailedHint(navigatorLike = globalThis.navigator) {
-  return isIOS(navigatorLike)
-    ? '立て直しても声が届きませんでした。Safari のタブを閉じて開き直すか、「キーボードで入力」を押してキーボードのマイクで話してください。'
-    : '「キーボードで入力」でも答えられます。';
-}
-
-export function speechMessage(reason, navigatorLike = globalThis.navigator) {
-  if ((reason === 'no-start' || reason === 'no-result') && isIOS(navigatorLike)) {
-    return 'iPhone の Safari の不具合で、声が届いていないようです。';
-  }
+export function speechMessage(reason) {
   return messages[reason] ?? '音声を認識できませんでした。もう一度お試しください。';
 }

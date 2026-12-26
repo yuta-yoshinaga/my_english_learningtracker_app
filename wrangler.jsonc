@@ -1,8 +1,17 @@
 {
   "name": "my-english-learning-tracker",
+  "main": "worker/index.js",
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./public",
-    "not_found_handling": "404-page"
-  }
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/api/*"]
+  },
+  "ai": { "binding": "AI" },
+  // Set the value with `wrangler secret put PASSCODE`; it is never kept in this repository.
+  "secrets": { "required": ["PASSCODE"] },
+  "ratelimits": [
+    { "name": "LIMITER", "namespace_id": "4101", "simple": { "limit": 20, "period": 60 } }
+  ]
 }
