@@ -19,6 +19,7 @@ let activeCard = null;
 let activeSpeechPanel = null;
 let spoken = false;
 let sessionResults = { again: 0, good: 0, easy: 0 };
+let activePart = null;
 let renderedHash = '';
 let renderedState = '';
 let renderedDay = '';
@@ -67,8 +68,9 @@ function rate(rating) {
   activeCard = findCard(flow.current());
   renderCard();
 }
-function start(ids) {
+function start(ids, part = null) {
   spoken = false;
+  activePart = part;
   if (!ids.length) return go('/');
   flow = createSessionFlow(ids);
   sessionResults = { again: 0, good: 0, easy: 0 };
@@ -103,10 +105,13 @@ function render() {
     return renderCard();
   }
   dispose();
-  if (path.startsWith('/unit/')) return screens.unit(UNITS.find(unit => unit.id === path.split('/')[2]) || UNITS[0]);
+  if (path.startsWith('/unit/')) return renderUnit(path);
   if (path === '/settings') return screens.settings(true);
-  if (path === '/result') return flow?.finished() ? screens.result() : go('/');
+  if (path === '/result') return flow?.finished() ? screens.result(activePart) : go('/');
   screens.home();
+}
+function renderUnit(path) {
+  return screens.unit(UNITS.find(unit => unit.id === path.split('/')[2]) || UNITS[0]);
 }
 window.addEventListener('hashchange', render);
 function refreshVisibleScreen() {
@@ -120,7 +125,8 @@ function refreshVisibleScreen() {
   refreshing = true;
   try {
     if (path === '/') screens.home();
-    else if (path === '/result' && flow?.finished()) screens.result();
+    else if (path.startsWith('/unit/')) renderUnit(path);
+    else if (path === '/result' && flow?.finished()) screens.result(activePart);
     const nextScroll = document.querySelector('.screen-scroll');
     if (nextScroll) nextScroll.scrollTop = scrollTop;
   } finally { refreshing = false; }

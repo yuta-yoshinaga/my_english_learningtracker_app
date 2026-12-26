@@ -3,6 +3,9 @@ import { expect, test } from './support.js';
 const stored = page => page.evaluate(() => JSON.parse(localStorage.getItem('english-tracker-state-v1')));
 
 test('a whole lesson fits the screen and ends in a result', async ({ page, lesson }) => {
+  await page.getByRole('button', { name: 'やめる' }).click();
+  await page.getByRole('button', { name: /意見を伝える/ }).click();
+  await page.getByRole('button', { name: '全部通して練習' }).click();
   let questions = 0;
   for (let step = 0; step < 25 && !page.url().endsWith('#/result'); step += 1) {
     await lesson.expectControlsToFit();

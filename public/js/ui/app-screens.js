@@ -8,12 +8,18 @@ import { createSettings } from './settings.js';
 import { createResult } from './result.js';
 import { node } from './dom.js';
 import { getSpeechDiagnostics } from '../speech/diagnostics.js';
+import { splitUnit } from '../core/unit-parts.js';
+
+const DAILY_SESSION_SIZE = 5;
 
 export function createAppScreens({ store, show, showNotice, go, start, results, playback, refreshSettings }) {
+  let recentDailyIds = [];
   const startDaily = () => {
     const state = store.get();
-    const ids = buildSession({ cards: ALL_CARDS, state, today: localDay(new Date()), size: 10, rng: Math.random });
-    start(ids.length ? ids : buildExtraSession(ALL_CARDS, state, 10));
+    const ids = buildSession({ cards: ALL_CARDS, state, today: localDay(new Date()), size: DAILY_SESSION_SIZE, rng: Math.random });
+    const sessionIds = ids.length ? ids : buildExtraSession(ALL_CARDS, state, DAILY_SESSION_SIZE, recentDailyIds);
+    recentDailyIds = sessionIds;
+    start(sessionIds);
   };
   const home = () => {
     const state = store.get();
@@ -28,24 +34,39 @@ export function createAppScreens({ store, show, showNotice, go, start, results, 
       onUnit: id => go(`/unit/${id}`)
     }));
   };
-  const unit = data => show(createUnit({ unit: data,
-    onStart: () => start(data.cards.map(card => card.id)),
-    onSpeak: text => playback.speak(text, { rate: store.get().settings.rate })
-  }));
-  const result = () => {
+  const unit = data => {
+    const parts = splitUnit(data.cards);
+    const state = store.get();
+    const reviewedIds = data.cards.filter(card => state.cards[card.id]).map(card => card.id);
+    show(createUnit({ unit: data, reviewedIds,
+      onStart: part => start((part ?? data).cards.map(card => card.id),
+        part && { unitId: data.id, number: part.number, total: parts.length }),
+      onSpeak: text => playback.speak(text, { rate: store.get().settings.rate })
+    }));
+  };
+  const result = part => {
     const state = store.get();
     const today = localDay(new Date());
     const totals = summary(state, ALL_CARDS.map(card => card.id), today);
     const tomorrowDate = new Date();
     tomorrowDate.setDate(tomorrowDate.getDate() + 1);
     const tomorrow = localDay(tomorrowDate);
-    show(createResult({ count: results().uniqueCards ?? Object.values(results()).reduce((sum, value) => sum + value, 0),
+    const partData = part && (() => {
+      const unitData = UNITS.find(item => item.id === part.unitId);
+      const parts = unitData ? splitUnit(unitData.cards) : [];
+      return { ...part, next: parts.find(item => item.number === part.number + 1) };
+    })();
+    show(createResult({ part: partData,
+      count: results().uniqueCards ?? Object.values(results()).reduce((sum, value) => sum + value, 0),
       good: results().good + results().easy, again: results().again, streak: totals.streak,
       dueTomorrow: ALL_CARDS.filter(card => {
         const dueDay = state.cards[card.id]?.dueDay;
         return dueDay && dueDay <= tomorrow;
       }).length,
-      onAgain: startDaily, onHome: () => go('/')
+      onAgain: startDaily, onNextPart: partData?.next ? () => {
+        start(partData.next.cards.map(card => card.id), { ...part, number: partData.next.number });
+      } : undefined,
+      onHome: () => go('/')
     }));
   };
   const exportData = async () => {
