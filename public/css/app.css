@@ -72,7 +72,14 @@ mark { padding: 0 0.05em; color: var(--ink); background: var(--marker); }
 .session-screen h1 { font-size: 18px; }
 .phrase-screen > p:first-of-type { font-size: 18px; }
 .phrase-screen .frame, .hero-sentence { margin: 8px 0; font-size: clamp(28px, 8vw, 34px); font-weight: 700; line-height: 1.35; }
-.recall-prompt { min-height: 100px; display: grid; place-items: center; border: 2px dashed var(--hairline); }
+.recall-prompt { min-height: 100px; display: flex; flex-direction: column; align-items: stretch; justify-content: center; padding: 8px 0; border: 2px dashed var(--hairline); }
+.recall-controls { display: flex; width: 100%; gap: 8px; padding: 0 8px; }
+.recall-controls > button { width: auto; min-width: 0; min-height: 48px; flex: 1; padding: 8px 4px; white-space: nowrap; }
+.recall-prompt > .frame { width: 100%; padding: 0 8px; }
+.hint-gap-short { min-width: 1.6em; }
+.hint-gap-medium { min-width: 2.4em; }
+.hint-gap-long { min-width: 3.2em; }
+.hint-word { white-space: nowrap; }
 .question-hero { margin: 8px 0; font-size: 26px; font-weight: 700; line-height: 1.35; }
 .talk-screen .frame { font-size: 20px; font-weight: 600; }
 textarea, input[type="number"] { width: 100%; min-height: 48px; padding: 12px; border: 1px solid var(--hairline); border-radius: 8px; color: var(--ink); background: var(--surface); font-size: 16px; }
