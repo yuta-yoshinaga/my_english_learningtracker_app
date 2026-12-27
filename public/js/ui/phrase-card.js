@@ -1,7 +1,8 @@
 import { button, node } from './dom.js';
-import { renderFrame } from './frame.js';
+import { renderFrame, renderHint } from './frame.js';
 import { highlightPatternWords, markMissed } from '../core/view-model.js';
 import { matchPatternPositions } from '../core/grade.js';
+import { hintParts } from '../core/hint.js';
 
 function resultSentence(sentence, transcript, pattern) {
   const result = node('p');
@@ -27,9 +28,30 @@ export function createPhraseCard({ card, reviewed, onTranscript, onRate, onSkipR
   scroll.append(node('p', card.ja, { lang: 'ja' }));
   const pattern = card.patterns.find(item => matchPatternPositions(card.en, item) !== null) ?? card.patterns[0];
   const answer = node('div');
+  let hintLevel = 0;
+  let hintButton;
+  let revealButton;
   if (reviewed) {
     answer.className = 'recall-prompt';
-    answer.append(button('英文を見る', () => { answer.replaceChildren(renderFrame(card.en, pattern)); }, 'secondary'));
+    hintButton = button('ヒントを見る', () => {
+      hintLevel += 1;
+      const shown = renderHint(hintParts(card.en, pattern, hintLevel));
+      const controls = answer.querySelector('.recall-controls');
+      if (answer.querySelector('.frame')) answer.querySelector('.frame').replaceWith(shown);
+      else answer.insertBefore(shown, controls);
+      if (hintLevel === 1) hintButton.textContent = 'もう少し見る';
+      else {
+        hintButton.remove();
+        revealButton.focus();
+      }
+    }, 'secondary');
+    revealButton = button('英文を見る', () => {
+      answer.replaceChildren(renderFrame(card.en, pattern));
+    }, 'secondary');
+    const controls = node('div');
+    controls.className = 'recall-controls';
+    controls.append(hintButton, revealButton);
+    answer.append(controls);
   } else {
     answer.append(renderFrame(card.en, pattern));
   }
