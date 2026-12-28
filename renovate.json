@@ -1,6 +1,30 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": [
-    "config:recommended"
+  "description": [
+    "Actions are pinned by SHA and tools by version, so something has to move them forward",
+    "The seven days match minimumReleaseAge in bunfig.toml",
+    "Merging into main deploys to production, so a person merges every update"
+  ],
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests", ":semanticCommitTypeAll(chore)"],
+  "timezone": "Asia/Tokyo",
+  "schedule": ["* 0-8 * * 1"],
+  "minimumReleaseAge": "7 days",
+  "internalChecksFilter": "strict",
+  "automerge": false,
+  "vulnerabilityAlerts": { "enabled": false },
+  "packageRules": [
+    {
+      "description": "Small updates arrive as one PR",
+      "matchUpdateTypes": ["minor", "patch", "pin", "pinDigest", "digest"],
+      "groupName": "non-major updates",
+      "groupSlug": "non-major"
+    },
+    {
+      "description": "Pull request checks only try a dry run of wrangler; the real deploy runs after the merge",
+      "matchManagers": ["bun"],
+      "matchDepNames": ["wrangler"],
+      "groupName": "wrangler",
+      "groupSlug": "wrangler"
+    }
   ]
 }
