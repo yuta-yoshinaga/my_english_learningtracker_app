@@ -5,6 +5,8 @@ test('review hints fit at 320px and 375px and leave visible blank slots', async 
   await lesson.button('やめる').click();
   await page.locator('.unit-link').first().click();
   await page.getByRole('button', { name: 'パート1を始める' }).first().click();
+  await expect(page.locator('.phrase-answer .frame')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'ヒントを見る' })).toBeVisible();
   await lesson.button('話さずに評価する').click();
   await lesson.rate('できた');
   const firstPhrase = UNITS[0].cards.find(card => card.kind === 'phrase');

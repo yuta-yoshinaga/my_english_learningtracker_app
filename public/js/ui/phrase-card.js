@@ -18,7 +18,7 @@ function resultSentence(sentence, transcript, pattern) {
   return result;
 }
 
-export function createPhraseCard({ card, reviewed, onTranscript, onRate, onSkipRate, speechPanel, bottomZone }) {
+export function createPhraseCard({ card, onTranscript, onRate, onSkipRate, speechPanel, bottomZone }) {
   const element = node('section');
   element.className = 'session-screen phrase-screen';
   element.append(node('h1', 'フレーズ'));
@@ -28,34 +28,27 @@ export function createPhraseCard({ card, reviewed, onTranscript, onRate, onSkipR
   scroll.append(node('p', card.ja, { lang: 'ja' }));
   const pattern = card.patterns.find(item => matchPatternPositions(card.en, item) !== null) ?? card.patterns[0];
   const answer = node('div');
+  answer.className = 'phrase-answer recall-prompt';
   let hintLevel = 0;
-  let hintButton;
-  let revealButton;
-  if (reviewed) {
-    answer.className = 'recall-prompt';
-    hintButton = button('ヒントを見る', () => {
-      hintLevel += 1;
-      const shown = renderHint(hintParts(card.en, pattern, hintLevel));
-      const controls = answer.querySelector('.recall-controls');
-      if (answer.querySelector('.frame')) answer.querySelector('.frame').replaceWith(shown);
-      else answer.insertBefore(shown, controls);
-      if (hintLevel === 1) hintButton.textContent = 'もう少し見る';
-      else {
-        hintButton.remove();
-        revealButton.focus();
-      }
-    }, 'secondary');
-    revealButton = button('英文を見る', () => {
-      answer.replaceChildren(renderFrame(card.en, pattern));
-    }, 'secondary');
-    const controls = node('div');
-    controls.className = 'recall-controls';
-    controls.append(hintButton, revealButton);
-    answer.append(controls);
-  } else {
-    answer.append(renderFrame(card.en, pattern));
-  }
-  answer.classList.add('phrase-answer');
+  const revealButton = button('英文を見る', () => {
+    answer.replaceChildren(renderFrame(card.en, pattern));
+  }, 'secondary');
+  const controls = node('div');
+  controls.className = 'recall-controls';
+  const hintButton = button('ヒントを見る', () => {
+    hintLevel += 1;
+    const shown = renderHint(hintParts(card.en, pattern, hintLevel));
+    const previous = answer.querySelector('.frame');
+    if (previous) previous.replaceWith(shown);
+    else answer.insertBefore(shown, controls);
+    if (hintLevel === 1) hintButton.textContent = 'もう少し見る';
+    else {
+      hintButton.remove();
+      revealButton.focus();
+    }
+  }, 'secondary');
+  controls.append(hintButton, revealButton);
+  answer.append(controls);
   scroll.append(answer);
   const transcriptField = node('textarea');
   transcriptField.setAttribute('aria-label', '英文を入力');

@@ -88,11 +88,29 @@ test('hints never expose hidden words, do not affect ratings, and survive a redo
   await app.tap('やめる');
 });
 
-test('new phrase and question cards do not have hint controls', async () => {
+test('a phrase never practised hides its English and offers the same hints', async () => {
   await app.visit(`/unit/${unit.id}`);
   await reset();
   await app.tap('全部通して練習');
-  assert.equal(app.labels().includes('ヒントを見る'), false);
+  assert.deepEqual(shownHint(), []);
+  assert.equal(app.text().includes(phrases[0].en), false);
+  assert.ok(app.text().includes(phrases[0].ja));
+  assert.ok(app.labels().includes('ヒントを見る'));
+  assert.ok(app.labels().includes('英文を見る'));
+  await app.tap('ヒントを見る');
+  hideCheck(LEVEL_ONE);
+  await app.tap('もう少し見る');
+  hideCheck(LEVEL_TWO);
+  await app.tap('英文を見る');
+  assert.deepEqual(shownHint(), [phrases[0].en]);
+  assert.deepEqual(app.state().cards, {});
+  await app.tap('やめる');
+});
+
+test('question cards do not have hint controls', async () => {
+  await app.visit(`/unit/${unit.id}`);
+  await reset();
+  await app.tap('全部通して練習');
   await app.tap('話さずに評価する');
   await app.tap('できた');
   for (let i = 1; i < phrases.length; i += 1) {
@@ -105,6 +123,7 @@ test('new phrase and question cards do not have hint controls', async () => {
   }
   assert.equal(app.all('.question-hero').length, 1);
   assert.equal(app.labels().includes('ヒントを見る'), false);
+  assert.equal(app.labels().includes('英文を見る'), false);
   await app.tap('やめる');
 });
 
