@@ -53,7 +53,7 @@ export function createSessionCard({ card, state, position, speaker,
     onRecorded: () => { onSpoken(); cardView.showRatingsOnce?.(); }
   });
   if (card.kind === 'phrase') {
-    cardView = createPhraseCard({ card, reviewed: Boolean(state.cards[card.id]), speechPanel,
+    cardView = createPhraseCard({ card, speechPanel,
       bottomZone: wrapper.bottom, onTranscript: onSpoken,
       onSkipRate: () => wrapper.bottom.replaceChildren(rateRow()), onRate: rateRow
     });

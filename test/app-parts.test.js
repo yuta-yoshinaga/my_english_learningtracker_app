@@ -47,7 +47,8 @@ serialTest('part sessions start at the selected card, show progress and keep par
   assert.equal(primary(), 'パート2を始める');
   assert.match(app.text(), /4\/4/);
   await app.tap('パート2を始める');
-  assert.match(app.text(), new RegExp(phrases[4].en));
+  assert.ok(app.text().includes(phrases[4].ja));
+  assert.equal(app.text().includes(phrases[4].en), false);
   for (let i = 0; i < 4; i += 1) await answer();
   assert.match(app.text(), /パート2 \/ 3 が終わりました。/);
   await app.tap('ホームへ');
