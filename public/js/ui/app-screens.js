@@ -41,7 +41,8 @@ export function createAppScreens({ store, show, showNotice, go, start, results, 
     show(createUnit({ unit: data, reviewedIds,
       onStart: part => start((part ?? data).cards.map(card => card.id),
         part && { unitId: data.id, number: part.number, total: parts.length }),
-      onSpeak: text => playback.speak(text, { rate: store.get().settings.rate })
+      onSpeak: text => playback.speak(text, { rate: store.get().settings.rate }),
+      onHome: () => go('/')
     }));
   };
   const result = part => {
