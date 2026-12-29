@@ -2,8 +2,12 @@ import { button, node, screen } from './dom.js';
 import { renderFrame } from './frame.js';
 import { splitUnit, nextPart } from '../core/unit-parts.js';
 
-export function createUnit({ unit, reviewedIds, onStart, onSpeak }) {
+export function createUnit({ unit, reviewedIds, onStart, onSpeak, onHome }) {
   const view = screen(unit.titleJa, 'unit-screen');
+  const top = node('div');
+  top.className = 'top-row';
+  top.append(view.heading, button('ホームへ', onHome, 'text-button'));
+  view.header.replaceChildren(top);
   view.scroll.append(node('p', unit.goalJa));
   const tip = node('aside', unit.tipJa);
   tip.className = 'tip';
@@ -24,8 +28,9 @@ export function createUnit({ unit, reviewedIds, onStart, onSpeak }) {
       for (const card of part.cards) {
         const row = node('div');
         row.className = 'phrase-row';
-        const phrase = node('span', card.en);
-        phrase.lang = 'en';
+        // The English stays hidden here as well; it is the answer of the card.
+        const phrase = node('span', card.ja);
+        phrase.lang = 'ja';
         row.append(phrase, button('聞く', () => onSpeak(card.en), 'text-button'));
         section.append(row);
       }
