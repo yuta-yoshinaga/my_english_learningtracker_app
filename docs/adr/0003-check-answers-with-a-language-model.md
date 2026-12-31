@@ -17,6 +17,8 @@ empty replies, so it is disabled.
 Question cards can send an answer to Cloudflare AI for feedback. A passcode is required. Answers are not stored or
 logged. Feedback is optional and does not delay rating the card.
 
+On failure, Cloudflare keeps only the failure kind, number, and time. It does not keep the answer text, recording, or passcode.
+
 ## Consequences
 
 - The feedback can be wrong; the interface says so and keeps the model answers available.

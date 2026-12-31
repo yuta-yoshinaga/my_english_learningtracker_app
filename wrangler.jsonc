@@ -2,6 +2,12 @@
   "name": "my-english-learning-tracker",
   "main": "worker/index.js",
   "compatibility_date": "2026-12-01",
+  // Disable invocation logs because request headers contain the passcode.
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": false }
+  },
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",

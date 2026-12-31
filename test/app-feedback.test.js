@@ -124,9 +124,10 @@ test('saying it again drops the feedback on the old answer', async () => {
 
 test('a failure says so, keeps the model answers and can be tried again', async () => {
   await openQuestion();
-  const failed = /AIの確認ができませんでした。お手本と比べてみてください。/;
-  const cases = [[async () => new Response('{}', { status: 502 }), failed], [async () => { throw new TypeError('offline'); }, failed],
-    [async () => new Response('<html>', { status: 200 }), failed], [async () => Response.json({ answered: true }), failed],
+  const failed = code => new RegExp(`AIの確認ができませんでした。お手本と比べてみてください。（コード: ${code}）`);
+  const offline = /通信できませんでした。電波を確かめて、もう一度「確認する」を押してください。（コード: network）/;
+  const cases = [[async () => new Response('{}', { status: 502 }), failed('http-502')], [async () => { throw new TypeError('offline'); }, offline],
+    [async () => new Response('<html>', { status: 200 }), failed('reply')], [async () => Response.json({ answered: true }), failed('reply')],
     [async () => new Response('{}', { status: 429 }), /短い間に使いすぎました/]];
   for (const [reply, message] of cases) {
     answerWith = reply;
@@ -135,7 +136,8 @@ test('a failure says so, keeps the model answers and can be tried again', async 
     assert.match(app.text(), /お手本の答え/);
     assert.equal(app.all('.rating-row').length, 1);
   }
-  assert.equal(asked.length, cases.length);
+  // The lost connection was tried twice.
+  assert.equal(asked.length, cases.length + 1);
   answerWith = async () => Response.json(GO);
   await app.tap('確認する');
   assert.ok(box().includes(GO.corrected));

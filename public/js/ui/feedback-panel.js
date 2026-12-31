@@ -34,8 +34,13 @@ export function createFeedbackPanel({ card, passcode, playback, rate, target }) 
           form = current;
           target.replaceChildren(current);
         } else {
-          target.replaceChildren(node('p', outcome.reason === 'busy' ? speechMessage('busy')
-            : 'AIの確認ができませんでした。お手本と比べてみてください。'));
+          const code = outcome.code;
+          const message = code === 'network'
+            ? '通信できませんでした。電波を確かめて、もう一度「確認する」を押してください。'
+            : code === 'timeout'
+              ? '返事に時間がかかりすぎました。もう一度「確認する」を押してください。'
+              : outcome.reason === 'busy' ? speechMessage('busy') : 'AIの確認ができませんでした。お手本と比べてみてください。';
+          target.replaceChildren(node('p', code ? `${message}（コード: ${code}）` : message));
         }
         return;
       }
