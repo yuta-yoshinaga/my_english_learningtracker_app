@@ -7,6 +7,7 @@ import { createPhraseCard } from './phrase-card.js';
 import { createTalkCard } from './talk-card.js';
 import { createSpeechPanel } from './speech-panel.js';
 import { renderFrame } from './frame.js';
+import { createFeedbackPanel } from './feedback-panel.js';
 
 export function createSession({ position, onClose, onRate }) {
   const view = screen('', 'session-shell');
@@ -43,7 +44,8 @@ export function createSession({ position, onClose, onRate }) {
 
 export function createSessionCard({ card, state, position, speaker,
   playback, recognizer, recorder, onClose, onRate, onSpoken, passcode }) {
-  const wrapper = createSession({ position, onClose, onRate });
+  let cancelActiveFeedback = () => {};
+  const wrapper = createSession({ position, onClose, onRate: rating => { cancelActiveFeedback(); onRate(rating); } });
   let cardView;
   const rateRow = () => wrapper.ratings(state.cards[card.id] ?? null);
   const speechPanel = createSpeechPanel({ speaker, recognizer, recorder, passcode, rate: state.settings.rate,
@@ -58,6 +60,7 @@ export function createSessionCard({ card, state, position, speaker,
       onSkipRate: () => wrapper.bottom.replaceChildren(rateRow()), onRate: rateRow
     });
   } else {
+    let feedbackPanel;
     const showTalkRatings = () => {
       wrapper.bottom.querySelector('.rating-row')?.remove();
       wrapper.bottom.querySelector('.speech-after-row').hidden = true;
@@ -70,9 +73,10 @@ export function createSessionCard({ card, state, position, speaker,
     cardView = createTalkCard({ card, speechPanel, bottomZone: wrapper.bottom,
       onSpeak: text => playback.speak(text, { rate: state.settings.rate }),
       onCheck: answer => {
+        if (!answer.trim()) feedbackPanel.clear();
         const unit = UNITS.find(candidate => candidate.cards.some(item => item.id === card.id));
         const result = gradeComposition(answer, { patterns: acceptedPatterns(card, unit), models: card.models });
-        const feedback = cardView.element.querySelector('.talk-feedback');
+        const feedback = cardView.result;
         if (answer.trim() === '') {
           feedback.replaceChildren(node('p', 'まず一文、話すか入力してみましょう。', { 'aria-live': 'polite' }));
           return;
@@ -89,10 +93,18 @@ export function createSessionCard({ card, state, position, speaker,
           const listen = button('お手本を聞く', () => playback.speak(model, { rate: state.settings.rate }));
           feedback.append(node('p', model, { lang: 'en' }), listen);
         }
-        feedback.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
         showTalkRatings();
+        feedbackPanel.check(answer);
+        // Once, before the reply: a later scroll would pull the page away from someone who reads the models.
+        cardView.aiFeedback.scrollIntoView({ block: 'start', behavior: 'smooth' });
       }
     });
+    feedbackPanel = createFeedbackPanel({ card, passcode, playback, rate: state.settings.rate, target: cardView.aiFeedback });
+    cancelActiveFeedback = feedbackPanel.cancel;
+    const originalSetTranscript = cardView.setTranscript;
+    cardView.setTranscript = text => { feedbackPanel.clear(); originalSetTranscript(text); };
+    const originalDispose = cardView.dispose;
+    cardView.dispose = () => { feedbackPanel.dispose(); originalDispose(); };
   }
   wrapper.scroll.append(cardView.element);
   return { element: wrapper.element, speechPanel, dispose() { cardView.dispose(); wrapper.dispose(); } };

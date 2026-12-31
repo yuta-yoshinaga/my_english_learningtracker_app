@@ -90,7 +90,8 @@ const visible = item => { for (let at = item; at; at = at.parent) if (at.hidden)
 let appInstance = 0;
 
 /** Start an isolated app instance and return helpers that act like its user. */
-export async function launchApp({ ios = false, transcribe = () => 'text' } = {}) {
+export async function launchApp({ ios = false, transcribe = () => 'text',
+  feedback = async () => new Response('{}', { status: 502 }) } = {}) {
   const app = new Element('main');
   const notice = new Element('div');
   notice.hidden = true;
@@ -170,6 +171,7 @@ export async function launchApp({ ios = false, transcribe = () => 'text' } = {})
   define('fetch', async (path, options) => {
     requests.push(path);
     if (options.headers['x-passcode'] !== 'good') return new Response('{}', { status: 401 });
+    if (path === '/api/feedback') return feedback(JSON.parse(options.body), options.signal);
     return path === '/api/check' ? new Response(null, { status: 204 }) : Response.json({ text: await transcribe() });
   });
 

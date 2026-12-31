@@ -51,7 +51,8 @@ export const test = base.extend({
     page.on('console', message => {
       if (/Content.Security.Policy|Refused to/i.test(message.text())) errors.push(message.text());
     });
-    const api = { calls: [], text: 'I think chat works better', status: 200, offline: false, delay: 0 };
+    const api = { calls: [], text: 'I think chat works better', status: 200, offline: false, delay: 0,
+      feedback: { answered: true, mistakes: [], corrected: 'I think chat works better.', comment: '伝わります。' } };
     await page.addInitScript(fakeMedia);
     await page.route('**/api/**', async route => {
       const request = route.request();
@@ -61,6 +62,7 @@ export const test = base.extend({
       if (request.url().endsWith('/check')) return route.fulfill({ status: 204 });
       if (api.delay) await new Promise(resolve => setTimeout(resolve, api.delay));
       // The page may have cancelled the request meanwhile.
+      if (request.url().endsWith('/feedback')) return route.fulfill({ status: api.status, json: api.feedback }).catch(() => {});
       return route.fulfill({ status: api.status, json: { text: api.text } }).catch(() => {});
     });
     await page.goto('/');

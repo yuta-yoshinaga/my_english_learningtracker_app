@@ -54,7 +54,7 @@ test('two tabs keep the progress of both', async ({ page, lesson, context }) => 
   expect(Object.values((await stored(page)).days)[0].reviews).toBe(2);
 });
 
-test('a desktop hears through the browser and sends nothing', async ({ page, lesson, isMobile }) => {
+test('a desktop hears through the browser on phrase cards and sends nothing', async ({ page, lesson, isMobile }) => {
   test.skip(isMobile, 'desktop behaviour');
   await lesson.button('話す').click();
   await expect(page.getByText('聞こえた英文: I think chat')).toBeVisible();

@@ -22,7 +22,7 @@ bun run verify-live    # does the live site match this checkout?
 | `public/js/core` | grading, progress, lesson flow; pure functions |
 | `public/js/speech` | recognizers, recorder, sample voice, diagnostics |
 | `public/js/ui` | screens and cards |
-| `worker/index.js` | speech API: passcode, limits, transcription |
+| `worker/index.js` | speech and feedback API: passcode, limits, transcription, feedback |
 | `test/` | unit tests; `test/support/dom.js` runs the whole app in Node |
 | `e2e/` | browser tests with fake microphone and speech API |
 | `docs/adr/` | decisions and their reasons |
