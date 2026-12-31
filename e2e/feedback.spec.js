@@ -31,6 +31,9 @@ for (const width of [320, 375]) {
         { from: 'go', to: 'went', why: '過去のことなので過去形にします。' },
         { from: 'neighbor', to: 'neighbours', why: '複数の人なので複数形にします。' }
       ], comment: '仕事の後に庭で手伝ったことが伝わります。' };
+    // Whoever is about to send an answer can read where it goes.
+    await expect(page.getByText('答えの文は、確認のため')).toBeInViewport({ ratio: 0.95 });
+    await lesson.expectControlsToFit();
     await page.getByLabel('英語の回答').fill('I go to garden after work and help neighbor.');
     await lesson.button('確認する').click();
     await expect(page.locator('.ai-feedback h3')).toHaveText('直した文');

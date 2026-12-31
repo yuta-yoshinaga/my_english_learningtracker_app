@@ -8,6 +8,6 @@ export function feedbackView(answer, feedback) {
     return { answered: true, corrected: null, mistakes: [], comment: feedback.comment.trim() };
   }
   const mistakes = feedback.mistakes.filter(item => speechForm(item.from) !== speechForm(item.to))
-    .slice(0, 2).map(({ from, to, why }) => ({ from, to, why }));
+    .map(({ from, to, why }) => ({ from, to, why }));
   return { answered: true, corrected, mistakes, comment: feedback.comment.trim() };
 }

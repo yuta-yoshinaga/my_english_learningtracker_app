@@ -64,6 +64,8 @@ export function createSessionCard({ card, state, position, speaker,
     const showTalkRatings = () => {
       wrapper.bottom.querySelector('.rating-row')?.remove();
       wrapper.bottom.querySelector('.speech-after-row').hidden = true;
+      // It was readable until the first answer was sent; now the ratings need the room.
+      wrapper.bottom.querySelector('.send-notice').hidden = true;
       wrapper.bottom.append(rateRow());
     };
     speechPanel.element.addEventListener('skip-rating', () => {

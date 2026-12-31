@@ -27,8 +27,8 @@ export function createTalkCard({ card, onSpeak, onCheck, speechPanel, bottomZone
   input.setAttribute('spellcheck', 'false');
   input.lang = 'en';
   input.addEventListener('focus', () => speechPanel.cancelCapture());
-  const privacy = node('p', '答えの文は、確認のためCloudflareのAIに送ります。保存しません。', { class: 'muted' });
-  element.append(input, privacy);
+  const privacy = node('p', '答えの文は、確認のためCloudflareのAIに送ります。保存しません。', { class: 'muted send-notice' });
+  element.append(input);
   const bottom = bottomZone ?? node('nav');
   bottom.className = 'bottom-zone';
   const feedback = node('div');
@@ -50,7 +50,7 @@ export function createTalkCard({ card, onSpeak, onCheck, speechPanel, bottomZone
   actions.className = 'talk-controls-row';
   speechPanel.element.querySelector('.speech-sample-row').hidden = true;
   actions.append(speechPanel.element.querySelector('.speech-speak-row'), confirm);
-  controls.append(speechPanel.element.querySelector('.status'), speechPanel.element.querySelector('.muted'), actions,
+  controls.append(speechPanel.element.querySelector('.status'), speechPanel.element.querySelector('.muted'), privacy, actions,
     speechPanel.element.querySelector('.speech-after-row'));
   bottom.append(controls);
   return { element, bottom, input, aiFeedback, result, setTranscript(text) { input.value = text; }, dispose() { speechPanel.dispose(); } };
