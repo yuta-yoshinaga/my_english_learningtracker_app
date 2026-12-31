@@ -36,7 +36,7 @@ bun run e2e     # ブラウザーでのテスト (初回は bunx playwright inst
 bun run dev     # ローカルで動かす
 ```
 
-ローカルの合言葉は、Git に入らない `.dev.vars` に `PASSCODE="..."` と書きます。`bun run dev` でも文字起こしは Cloudflare 上で動き、使用量に数えられます。
+ローカルの合言葉は、Git に入らない `.dev.vars` に `PASSCODE="..."` と書きます。`bun run dev` でも文字起こしと回答の確認は Cloudflare 上で動き、使用量に数えられます。
 
 ## 公開
 

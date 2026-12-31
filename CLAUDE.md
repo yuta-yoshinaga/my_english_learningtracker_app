@@ -10,7 +10,7 @@ bun install            # development tools only; the app itself has no dependenc
 bun run check          # lint + unit tests + 80% coverage gate; must pass before a commit
 bun run e2e            # Playwright: desktop Chromium, iPhone WebKit, iPhone Chromium
 bun run e2e --project iphone-chromium --project desktop   # where WebKit cannot run
-bun run dev            # local Worker; transcription still runs on Cloudflare and counts as usage
+bun run dev            # local Worker; transcription and feedback still run on Cloudflare and count as usage
 bun run verify-live    # does the live site match this checkout?
 ```
 

@@ -16,7 +16,7 @@ export function createFeedbackPanel({ card, passcode, playback, rate, target }) 
   const check = answer => {
     const key = answer.trim();
     if (!alive || !key || pendingAnswer === key || successfulAnswer === key) return;
-    cancel();
+    clear();
     pendingAnswer = key;
     target.replaceChildren(node('p', 'AIが確認しています…'));
     const request = client.ask(card.questionEn, answer);
@@ -59,5 +59,7 @@ export function createFeedbackPanel({ card, passcode, playback, rate, target }) 
       target.replaceChildren(...content);
     });
   };
-  return { check, clear, cancel, dispose() { alive = false; cancel(); } };
+  // Feedback that is already there stays: the learner may be typing the correction from it.
+  const edited = () => { if (active || form) clear(); };
+  return { check, clear, cancel, edited, dispose() { alive = false; cancel(); } };
 }

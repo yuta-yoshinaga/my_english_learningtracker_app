@@ -188,3 +188,31 @@ test('a passcode saved too late does not send an answer the user has left', asyn
     assert.equal(asked.length, 0);
   }
 });
+
+test('going back to an earlier answer never shows the feedback on another one', async () => {
+  await openQuestion();
+  answerWith = async () => Response.json(FINE);
+  await check('I am fine.');
+  const release = held(GO);
+  await check('I go to the park.');
+  answerWith = async () => Response.json(FINE);
+  await check('I am fine.');
+  await release();
+  assert.ok(box().includes(FINE.comment));
+  assert.equal(box().includes(GO.corrected), false);
+});
+
+test('typing on drops feedback that is still on its way, but keeps what is there to read', async () => {
+  const type = async text => { field().value = text; field().dispatchEvent(new Event('input')); await app.settle(); };
+  await openQuestion();
+  const release = held(GO);
+  await check('I go to the park.');
+  await type('I go to the park now.');
+  assert.equal(asked[0].signal.aborted, true);
+  await release();
+  assert.equal(box(), '');
+  answerWith = async () => Response.json(GO);
+  await app.tap('確認する');
+  await type('I went to the park.');
+  assert.ok(box().includes(GO.corrected));
+});

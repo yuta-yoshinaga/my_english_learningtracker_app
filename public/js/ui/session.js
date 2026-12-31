@@ -101,6 +101,7 @@ export function createSessionCard({ card, state, position, speaker,
     });
     feedbackPanel = createFeedbackPanel({ card, passcode, playback, rate: state.settings.rate, target: cardView.aiFeedback });
     cancelActiveFeedback = feedbackPanel.cancel;
+    cardView.input.addEventListener('input', feedbackPanel.edited);
     const originalSetTranscript = cardView.setTranscript;
     cardView.setTranscript = text => { feedbackPanel.clear(); originalSetTranscript(text); };
     const originalDispose = cardView.dispose;
