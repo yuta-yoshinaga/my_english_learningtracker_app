@@ -64,5 +64,9 @@ without attribution lines.
   money, so keep it long and random; the rate limit is only approximate.
 - Commit with the GitHub noreply address. Stage named files. Never push `--mirror` or `refs/original`.
 
-The hooks in `.claude/hooks` refuse slips against these rules, and `test/hooks.test.js` tests them. A refusal
-explains itself; fix the cause instead of working around it.
+The two repository-specific guards are `.claude/hooks/git-guard.mjs` and `commit-guard.mjs`. The other hooks
+are copies from `go_trumpcards`; change them there, then run `scripts/shared-hooks.sh sync <SHA>` here. Use
+`python3` and `jq` for the shared-hook and merge-gate scripts. Hook tests live under `.claude/hooks` and
+`.agents/hooks` and run with `scripts/hooks-test.sh`.
+
+A refusal explains itself; fix the cause instead of working around it.
