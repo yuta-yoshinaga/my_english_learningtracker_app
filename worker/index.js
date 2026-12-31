@@ -5,6 +5,12 @@ const MODEL = '@cf/openai/whisper-large-v3-turbo';
 const MAX_BYTES = 3 * 1024 * 1024;
 const encoder = new TextEncoder();
 
+function logFailure(operation, error) {
+  const kind = error?.message === 'invalid-model-output' ? 'invalid-model-output' : error?.name || 'Error';
+  const number = typeof error?.message === 'string' ? error.message.match(/^(\d{4}):/)?.[1] : undefined;
+  console.error(`${operation} failed ${kind}${number ? ` ${number}` : ''}`);
+}
+
 const reply = (status, body) => new Response(body === undefined ? null : JSON.stringify(body), {
   status,
   headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }
@@ -65,7 +71,7 @@ async function giveFeedback(request, env) {
   try {
     return reply(200, await feedback(input.question, input.answer, env));
   } catch (error) {
-    console.error('feedback failed', error?.name || 'Error');
+    logFailure('feedback', error);
     return refuse(502, 'feedback');
   }
 }
@@ -81,8 +87,7 @@ async function transcribe(request, env) {
       vad_filter: true, condition_on_previous_text: false });
     return reply(200, { text: String(result?.text ?? '').trim() });
   } catch (error) {
-    // The message comes from the service and holds no speech.
-    console.error('transcription failed', error?.name, error?.message);
+    logFailure('transcription', error);
     return refuse(502, 'transcription');
   }
 }

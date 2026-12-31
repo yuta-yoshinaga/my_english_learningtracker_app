@@ -39,7 +39,7 @@ test('timeout aborts the request and resolves offline once', async () => {
   const call = client.ask('Q', 'A');
   await Promise.resolve();
   timer();
-  assert.deepEqual(await call.result, { ok: false, reason: 'offline' });
+  assert.deepEqual(await call.result, { ok: false, reason: 'offline', code: 'timeout' });
   assert.equal(signal.aborted, true);
 });
 test('abort resolves once and ignores a late reply', async () => {
