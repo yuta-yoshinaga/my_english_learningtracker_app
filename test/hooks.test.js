@@ -30,12 +30,37 @@ function repository(t) {
   return { dir, git, ask, write: (name, text) => writeFileSync(join(dir, name), text) };
 }
 
-test('settings run every guard that exists before each shell command', () => {
+test('settings register every production .mjs and .sh guard', () => {
   const settings = JSON.parse(readFileSync(new URL('../.claude/settings.json', import.meta.url), 'utf8'));
   const wired = settings.hooks.PreToolUse.filter(item => item.matcher === 'Bash')
-    .flatMap(item => item.hooks.map(({ command }) => command.match(/hooks\/([\w-]+\.mjs)/)[1]));
-  const guards = readdirSync(new URL('../.claude/hooks/', import.meta.url)).filter(name => name !== 'lib.mjs');
+    .flatMap(item => item.hooks.map(({ command }) => command.match(/hooks\/([\w-]+\.(?:mjs|sh))/)?.[1]).filter(Boolean));
+  const guards = readdirSync(new URL('../.claude/hooks/', import.meta.url))
+    .filter(name => /^(?!.*\.test\.sh$)(?!lib(?:\.|$))[\w-]+\.(?:mjs|sh)$/.test(name));
   assert.deepEqual(wired.sort(), guards.sort());
+});
+
+test('every registered guard returns JSON for safe shell input', () => {
+  const settings = JSON.parse(readFileSync(new URL('../.claude/settings.json', import.meta.url), 'utf8'));
+  const hooks = settings.hooks.PreToolUse.filter(item => item.matcher === 'Bash').flatMap(item => item.hooks);
+  const payload = JSON.stringify({ tool_input: { command: 'echo safe' } });
+  for (const { command } of hooks) {
+    const run = spawnSync('bash', ['-c', command], { encoding: 'utf8', input: payload, timeout: 12000,
+      env: { ...process.env, CLAUDE_PROJECT_DIR: new URL('..', import.meta.url).pathname } });
+    assert.equal(run.status, 0, `${command}\n${run.stderr}`);
+    assert.deepEqual(JSON.parse(run.stdout), {}, command);
+  }
+});
+
+test('a missing shell guard returns an empty JSON object', () => {
+  const settings = JSON.parse(readFileSync(new URL('../.claude/settings.json', import.meta.url), 'utf8'));
+  const command = settings.hooks.PreToolUse[0].hooks.find(item => item.command.includes('bulk-add-guard.sh')).command;
+  const dir = mkdtempSync(join(tmpdir(), 'missing-hook-'));
+  try {
+    const run = spawnSync('bash', ['-c', command], { cwd: dir, encoding: 'utf8', input: '{}', timeout: 7000,
+      env: { ...process.env, CLAUDE_PROJECT_DIR: dir } });
+    assert.equal(run.status, 0, run.stderr);
+    assert.deepEqual(JSON.parse(run.stdout), {});
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('git guard blocks restoring a changed file but not a clean one', t => {

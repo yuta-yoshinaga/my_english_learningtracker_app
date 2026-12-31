@@ -12,10 +12,12 @@ Merging deploys to production. Merge only when the user asked for the change to 
 2. Run `bun run check` and `bun run e2e` side by side. Look at screenshots when the layout changed.
 3. Have the diff reviewed, with `speech-path-auditor` when speech code changed. Fix what is real.
 4. Commit named files, push the branch, open a pull request with what changed and how it was tested.
-5. Wait for the checks **of this commit**. Right after a push, `gh pr checks` can still show the previous result:
+5. First wait for the checks to finish with `gh pr checks <PR> --watch --fail-fast`. A push can briefly show the
+   previous commit's results. Then run the read-only merge gate to confirm the results belong to **this commit**;
+   it checks the PR head against `HEAD`, confirms both required checks passed, and prints review notes to read:
 
    ```sh
-   [ "$(gh pr view --json headRefOid -q .headRefOid)" = "$(git rev-parse HEAD)" ] && gh pr checks --watch --fail-fast
+   ./.claude/skills/release/scripts/merge-gate.sh <PR-number>
    ```
 
 6. `gh pr merge --squash --delete-branch`, then watch the `main` run through `Deploy`. The merge is not the release;
