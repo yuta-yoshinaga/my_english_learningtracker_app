@@ -10,7 +10,7 @@ bun install            # development tools only; the app itself has no dependenc
 bun run check          # lint + unit tests + 80% coverage gate; must pass before a commit
 bun run e2e            # Playwright: desktop Chromium, iPhone WebKit, iPhone Chromium
 bun run e2e --project iphone-chromium --project desktop   # where WebKit cannot run
-bun run dev            # local Worker; transcription still runs on Cloudflare and counts as usage
+bun run dev            # local Worker; transcription and feedback still run on Cloudflare and count as usage
 bun run verify-live    # does the live site match this checkout?
 ```
 
@@ -22,7 +22,7 @@ bun run verify-live    # does the live site match this checkout?
 | `public/js/core` | grading, progress, lesson flow; pure functions |
 | `public/js/speech` | recognizers, recorder, sample voice, diagnostics |
 | `public/js/ui` | screens and cards |
-| `worker/index.js` | speech API: passcode, limits, transcription |
+| `worker/index.js` | speech and feedback API: passcode, limits, transcription, feedback |
 | `test/` | unit tests; `test/support/dom.js` runs the whole app in Node |
 | `e2e/` | browser tests with fake microphone and speech API |
 | `docs/adr/` | decisions and their reasons |

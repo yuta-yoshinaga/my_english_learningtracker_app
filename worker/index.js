@@ -1,3 +1,5 @@
+import { feedback, validInput } from './feedback.js';
+
 const MODEL = '@cf/openai/whisper-large-v3-turbo';
 // The app stops a recording after 60 s, which is about 1.3 MB on an iPhone.
 const MAX_BYTES = 3 * 1024 * 1024;
@@ -37,19 +39,35 @@ function toBase64(bytes) {
   return btoa(binary);
 }
 
-async function readLimited(request) {
-  if (Number(request.headers.get('content-length')) > MAX_BYTES) return null;
+async function readLimited(request, maximum = MAX_BYTES) {
+  if (Number(request.headers.get('content-length')) > maximum) return null;
   const chunks = [];
   let size = 0;
   for await (const chunk of request.body ?? []) {
     size += chunk.byteLength;
-    if (size > MAX_BYTES) return null;
+    if (size > maximum) return null;
     chunks.push(chunk);
   }
   const bytes = new Uint8Array(size);
   let offset = 0;
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
   return bytes;
+}
+
+async function giveFeedback(request, env) {
+  if (!(request.headers.get('content-type') || '').toLowerCase().startsWith('application/json')) return refuse(415, 'type');
+  const bytes = await readLimited(request, 16 * 1024);
+  if (!bytes) return refuse(413, 'too-large');
+  let input;
+  try { input = JSON.parse(new TextDecoder().decode(bytes)); } catch { return refuse(400, 'invalid'); }
+  if (!validInput(input)) return refuse(400, 'invalid');
+  if (input.question.length > 300 || input.answer.length > 1000) return refuse(413, 'too-large');
+  try {
+    return reply(200, await feedback(input.question, input.answer, env));
+  } catch (error) {
+    console.error('feedback failed', error?.name || 'Error');
+    return refuse(502, 'feedback');
+  }
 }
 
 async function transcribe(request, env) {
@@ -73,13 +91,14 @@ async function transcribe(request, env) {
 export async function handle(request, env) {
   const { pathname } = new URL(request.url);
   if (!pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
-  if (pathname !== '/api/transcribe' && pathname !== '/api/check') return refuse(404, 'not-found');
+  if (pathname !== '/api/transcribe' && pathname !== '/api/check' && pathname !== '/api/feedback') return refuse(404, 'not-found');
   if (request.method !== 'POST') return refuse(405, 'method');
   if (!env.PASSCODE) return refuse(503, 'not-configured');
   const { success } = await env.LIMITER.limit({ key: clientKey(request.headers.get('cf-connecting-ip')) });
   if (!success) return refuse(429, 'busy');
   if (!await samePasscode(request.headers.get('x-passcode') || '', env.PASSCODE)) return refuse(401, 'passcode');
-  return pathname === '/api/check' ? reply(204) : transcribe(request, env);
+  if (pathname === '/api/check') return reply(204);
+  return pathname === '/api/feedback' ? giveFeedback(request, env) : transcribe(request, env);
 }
 
 export default { fetch: handle };

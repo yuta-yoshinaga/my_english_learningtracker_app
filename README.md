@@ -15,6 +15,7 @@
 
 - iPhone と iPad: 「話す」の録音をこのアプリのサーバー (Cloudflare Workers) に送り、Workers AI の Whisper で文字にします。録音も文字もサーバーには保存せず、ログにも残しません。最初の 1 回だけ合言葉の入力が必要です。「録音する」の録音は端末の外に送りません。
 - そのほかのブラウザー: ブラウザーの音声認識を使います。このアプリ自体は音声を保存・送信しません。
+- 質問カードの回答: 話して文字になった文も、入力した文も、パソコンで入力した場合も、確認を押すと Cloudflare の AI に送ります。回答の文は保存せず、ログにも残しません。利用には合言葉が必要です。
 
 iOS 27 の Safari には、1 つのタブで最初の音声認識しか聞き取れない不具合があります ([326069](https://bugs.webkit.org/show_bug.cgi?id=326069)、[修正 84786](https://github.com/WebKit/WebKit/pull/84786))。そのため iOS ではブラウザーの音声認識を使いません。
 
@@ -35,7 +36,7 @@ bun run e2e     # ブラウザーでのテスト (初回は bunx playwright inst
 bun run dev     # ローカルで動かす
 ```
 
-ローカルの合言葉は、Git に入らない `.dev.vars` に `PASSCODE="..."` と書きます。`bun run dev` でも文字起こしは Cloudflare 上で動き、使用量に数えられます。
+ローカルの合言葉は、Git に入らない `.dev.vars` に `PASSCODE="..."` と書きます。`bun run dev` でも文字起こしと回答の確認は Cloudflare 上で動き、使用量に数えられます。
 
 ## 公開
 
@@ -52,6 +53,6 @@ bun run dev     # ローカルで動かす
 
 `public/js/content` に教材、`public/js/core` に採点・進捗・セッション処理、
 `public/js/speech` に音声処理、`public/js/ui` に画面部品を置きます。
-`worker/index.js` は合言葉を確かめて録音を文字にするサーバーです。
+`worker/index.js` は合言葉を確かめて録音を文字にし、質問カードの回答を確認します。
 `public/js/app.js` は起動とhashルーティングを担当します。
 設計上の判断は `docs/adr`、開発の決まりは `CLAUDE.md` にあります。
