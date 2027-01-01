@@ -65,7 +65,7 @@ without attribution lines.
 - Commit with the GitHub noreply address. Stage named files. Never push `--mirror` or `refs/original`.
 
 The two repository-specific guards are `.claude/hooks/git-guard.mjs` and `commit-guard.mjs`. The other hooks
-are copies from `go_trumpcards`; change them there, then run `scripts/shared-hooks.sh sync <SHA>` here. Use
+are copies from `repo-standards`; change them there, then run `scripts/shared-hooks.sh sync <SHA>` here. Use
 `python3` and `jq` for the shared-hook and merge-gate scripts. Hook tests live under `.claude/hooks` and
 `.agents/hooks` and run with `scripts/hooks-test.sh`.
 
