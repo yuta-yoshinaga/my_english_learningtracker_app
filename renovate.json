@@ -5,13 +5,8 @@
     "The seven days match minimumReleaseAge in bunfig.toml",
     "Merging into main deploys to production, so a person merges every update"
   ],
-  "extends": ["config:recommended", "helpers:pinGitHubActionDigests", ":semanticCommitTypeAll(chore)"],
-  "timezone": "Asia/Tokyo",
-  "schedule": ["* 0-8 * * 1"],
-  "minimumReleaseAge": "7 days",
-  "internalChecksFilter": "strict",
+  "extends": ["github>yuta-yoshinaga/repo-standards", ":semanticCommitTypeAll(chore)"],
   "automerge": false,
-  "vulnerabilityAlerts": { "enabled": false },
   "packageRules": [
     {
       "description": "Small updates arrive as one PR",
