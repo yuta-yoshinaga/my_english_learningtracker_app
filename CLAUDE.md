@@ -33,6 +33,10 @@ bun run verify-live    # does the live site match this checkout?
   fails afterwards. See [ADR 1](docs/adr/0001-transcribe-ios-speech-on-the-server.md).
 - **The microphone is released on every path:** stop, cancel, card change, leaving, a late permission answer.
 - **One rating per rendered card** (`rateOnce` in `public/js/app.js`). Extra taps once corrupted progress.
+- **Saved progress must stay readable.** It is keyed by card id, so never rename, remove or reuse an id; give a new
+  sentence a new id. Changing the shape in `public/js/core/progress.js` needs a new `version` and a migration for
+  phones and old backups. `test/saved-data.test.js` notices lost ids and unreadable data, but not an id that now
+  stands for another sentence.
 - **Transcripts are never steered to the expected sentence** (no `initial_prompt`), or mistakes disappear.
 - **Audio and text are never stored or logged.** Diagnostics hold counts and codes, never words. If audio goes
   somewhere new, change the notice in `speech-panel.js` and the README in the same commit.
