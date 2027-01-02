@@ -1,6 +1,6 @@
 import { button, node } from './dom.js';
 import { renderFrame, renderHint } from './frame.js';
-import { highlightPatternWords, markMissed } from '../core/view-model.js';
+import { highlightPatternWords, markExtra, markMissed } from '../core/view-model.js';
 import { matchPatternPositions } from '../core/grade.js';
 import { hintParts } from '../core/hint.js';
 
@@ -99,8 +99,22 @@ export function createPhraseCard({ card, onTranscript, onRate, onSkipRate, speec
       transcriptField.value = transcript;
       answer.replaceChildren(resultSentence(card.en, transcript, pattern));
       const misses = markMissed(card.en, transcript).filter(part => part.missed).map(part => part.text);
-      heardLine = node('p', `${recognized ? '聞こえた英文' : '入力した英文'}: ${transcript}`, { class: 'muted' });
-      answer.append(node('p', `抜けた語: ${misses.join('、') || 'なし'}`, { class: 'muted' }), heardLine);
+      const marked = markExtra(card.en, transcript);
+      const extras = marked.filter(part => part.extra).map(part => part.text);
+      heardLine = node('p', `${recognized ? '聞こえた英文' : '入力した英文'}: `, { class: 'muted' });
+      for (const [index, part] of marked.entries()) {
+        if (index) heardLine.append(document.createTextNode(' '));
+        if (part.extra) {
+          const span = node('span', part.text);
+          span.className = 'extra-word';
+          heardLine.append(span);
+        } else heardLine.append(document.createTextNode(part.text));
+      }
+      answer.append(
+        node('p', `抜けた語: ${misses.join('、') || 'なし'}`, { class: 'muted' }),
+        node('p', `余分な語: ${extras.join('、') || 'なし'}`, { class: 'muted' }),
+        heardLine
+      );
       keyboard.hidden = false;
       heardLine.append(keyboard);
       actions.replaceChildren(speechPanel.element);

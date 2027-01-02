@@ -59,7 +59,7 @@ test('a spoken phrase shows the missed words, can be replayed and is counted as 
   await tap('話す');
   assert.match(text(), /どうぞ、話してください/);
   await tap('止める');
-  assert.match(text(), new RegExp(`抜けた語: ${phrases[0].en.split(' ')[0]}聞こえた英文`));
+  assert.match(text(), new RegExp(`抜けた語: ${phrases[0].en.split(' ')[0]}余分な語: なし聞こえた英文`));
   assert.equal(phone.all('.rating-row').length, 1);
   await tap('自分の声');
   assert.ok(phone.labels().includes('再生を止める'));

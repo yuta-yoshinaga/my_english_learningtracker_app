@@ -61,3 +61,14 @@ test('a desktop hears through the browser on phrase cards and sends nothing', as
   expect(await lesson.recognitions()).toBe(1);
   expect(lesson.api.calls).toEqual([]);
 });
+
+test('words that do not belong are struck through in the answer and the controls still fit', async ({ page, lesson }) => {
+  await lesson.button('キーボードで入力').click();
+  await page.getByLabel('英文を入力').fill('I really think that chat works better for quick questions');
+  await lesson.button('確認する').click();
+  await expect(page.getByText('余分な語: really、that')).toBeVisible();
+  await expect(page.locator('.extra-word')).toHaveText(['really', 'that']);
+  await expect(page.locator('.extra-word').first()).toHaveCSS('text-decoration-line', 'line-through');
+  await lesson.expectControlsToFit();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});

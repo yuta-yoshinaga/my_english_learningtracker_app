@@ -66,6 +66,18 @@ export function markMissed(sentence, transcript) {
   });
 }
 
+export function markExtra(sentence, transcript) {
+  const diff = diffWords(sentence, transcript);
+  const actual = diff.filter(part => part.type !== 'missing');
+  let tokenIndex = 0;
+  return String(transcript ?? '').split(/\s+/).filter(Boolean).map(text => {
+    const count = tokenize(text).length;
+    const extra = count > 0 && actual.slice(tokenIndex, tokenIndex + count).some(part => part.type === 'extra');
+    tokenIndex += count;
+    return { text, extra };
+  });
+}
+
 export function countsAsSpoken({ recognized = false, recorded = false } = {}) {
   return Boolean(recognized || recorded);
 }
