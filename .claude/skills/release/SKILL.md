@@ -22,7 +22,8 @@ Merging deploys to production. Merge only when the user asked for the change to 
 
 6. `gh pr merge --squash --delete-branch`, then watch the `main` run through `Deploy`. The merge is not the release;
    the passing `Check the live site` step is.
-7. Check that the `Release` job passed and `gh release view` shows the new tag on the merge commit. The pipeline
-   makes the tag; do not push one.
-8. If the deploy fails, say so at once. The previous version normally stays live; `bun run verify-live` tells.
+7. If the deploy fails, say so at once. The previous version normally stays live; `bun run verify-live` tells.
+8. Check that the `Release` job passed and that the new tag from `git ls-remote origin 'refs/tags/v*'` is on the merge
+   commit. If a newer merge replaced the run, its tag covers both. The pipeline makes the tag; do not push one. If only
+   the GitHub release failed, a repeated run skips it: use `gh release create <tag> --verify-tag --generate-notes`.
 9. Report the version and the tag, what was tested with fakes, and what only the iPhone can confirm.
