@@ -4,7 +4,7 @@
 import { getPlatformProxy } from 'wrangler';
 import { fileURLToPath } from 'node:url';
 import { feedback, MODEL } from '../worker/feedback.js';
-import { RIGHT, WRONG, judge } from './feedback-cases.mjs';
+import { RIGHT, WRONG, exitCode, judge } from './feedback-cases.mjs';
 
 const { env, dispose } = await getPlatformProxy({ configPath: fileURLToPath(new URL('../wrangler.jsonc', import.meta.url)), persist: false });
 try {
@@ -44,16 +44,16 @@ try {
     }
   }));
 
-  const counts = Object.fromEntries(['ok', 'missed', 'changed', 'failed'].map(verdict => [verdict, results.filter(result => result.verdict === verdict).length]));
+  const counts = Object.fromEntries(['ok', 'missed', 'changed', 'failed', 'unanswered'].map(verdict => [verdict, results.filter(result => result.verdict === verdict).length]));
   const times = results.map(result => result.ms).sort((a, b) => a - b);
   const middle = Math.floor(times.length / 2);
   const median = times.length % 2 ? times[middle] : Math.round((times[middle - 1] + times[middle]) / 2);
-  console.log(`${MODEL} | ${items.length}件 | ok ${counts.ok}, missed ${counts.missed}, changed ${counts.changed}, failed ${counts.failed} | 中央値 ${median} ms | 最大 ${Math.max(...times)} ms`);
+  console.log(`${MODEL} | ${items.length}件 | ok ${counts.ok}, missed ${counts.missed}, changed ${counts.changed}, failed ${counts.failed}, unanswered ${counts.unanswered} | 中央値 ${median} ms | 最大 ${Math.max(...times)} ms`);
   for (const result of results.filter(entry => entry.verdict !== 'ok')) {
     const correction = result.error ? `${result.error.name}: ${result.error.message}` : result.reply?.corrected ?? 'no corrected text';
     console.log(`${result.verdict} | ${result.item.answer} => ${correction}`);
   }
-  if (results.some(result => result.verdict !== 'ok')) process.exitCode = 1;
+  process.exitCode = exitCode(results.map(result => result.verdict));
 } finally {
   await dispose();
 }

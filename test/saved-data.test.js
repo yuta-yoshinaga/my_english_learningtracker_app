@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ALL_CARDS } from '../public/js/content/index.js';
 import { createStore } from '../public/js/store.js';
-import { exportState, importState } from '../public/js/core/progress.js';
+import { addDays, createState, exportState, importState, review } from '../public/js/core/progress.js';
 
 const UNITS_RELEASED = ['opinion', 'benefits', 'reason', 'feeling', 'story', 'condition', 'comparison', 'facts', 'examples',
   'conclusion', 'rescue'];
@@ -34,4 +34,18 @@ test('progress saved by an earlier version is read from the same place in the br
     onWarning: message => warnings.push(message) });
   assert.deepEqual(store.get(), JSON.parse(BACKUP));
   assert.deepEqual(warnings, []);
+});
+
+test('whatever a review saves can be read again, up to the longest interval', () => {
+  for (const rating of ['good', 'easy', 'again']) {
+    let state = createState();
+    let day = '2027-01-02';
+    for (let step = 0; step < 12; step += 1) {
+      state = review(state, 'opinion-p1', rating, { now: new Date(`${day}T12:00:00`), spoken: step % 2 === 0 });
+      const read = importState(exportState(state));
+      assert.equal(read.ok, true, `${rating}, review ${step + 1}: ${read.error}`);
+      assert.deepEqual(read.state, state);
+      day = addDays(state.cards['opinion-p1'].dueDay, 1);
+    }
+  }
 });

@@ -30,4 +30,6 @@ test('the app understands how the Worker refuses', async t => {
   assert.deepEqual(await ask({ run: assert.fail, passcode: 'old' }), { ok: false, reason: 'passcode-wrong', cleared: true });
   assert.deepEqual(await ask({ run: assert.fail, allowed: false }), { ok: false, reason: 'busy', cleared: false });
   assert.deepEqual(await ask({ run: says({ answered: true }) }), { ok: false, reason: 'server', code: 'http-502', cleared: false });
+  const four = feedback(['dog', 'cat', 'bird', 'fish'].map(mistake));
+  assert.deepEqual(await ask({ run: says(four) }), { ok: false, reason: 'server', code: 'http-502', cleared: false });
 });
