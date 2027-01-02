@@ -9,8 +9,8 @@ Question cards only looked for a sentence pattern. They could not tell the learn
 Gemma 4 (26B) on Workers AI gave the best corrections of the models tried. In a sample of 66 correct answers, the first
 prompt changed 12. The current prompt changed none. On 18 new sentences
 with errors it corrected all of them, and it left 22 correct sentences unchanged. These were authored examples, not
-real transcription errors. Re-measure when the model or prompt changes. Thinking mode was slow and sometimes returned
-empty replies, so it is disabled.
+real transcription errors. Re-measure with `node scripts/feedback-eval.mjs --models` when the model or prompt changes.
+Thinking mode was slow and sometimes returned empty replies, so it is disabled.
 
 ## Decision
 
