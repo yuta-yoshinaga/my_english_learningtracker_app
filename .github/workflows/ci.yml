@@ -113,3 +113,40 @@ jobs:
           bun run deploy
       - name: Check the live site
         run: bun run verify-live
+
+  # Tags only what is live: this runs after the live site was compared with the commit.
+  release:
+    name: Release
+    needs: deploy
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read the version shown in the app
+        id: app
+        run: |
+          version=$(sed -n "s/.*APP_VERSION = '\([^']*\)'.*/\1/p" public/js/version.js)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Bump version and push tag
+        id: tag_version
+        uses: mathieudutour/github-tag-action@af99e60ce8132224b8e6ebab5023449fe256ed46 # v7.0.0
+        with:
+          github_token: ${{ github.token }}
+          release_branches: main
+      # new_tag is empty when nothing was committed since the last tag, such as on a repeated run.
+      - name: Create a GitHub release
+        if: steps.tag_version.outputs.new_tag != ''
+        uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd # v1.21.0
+        with:
+          tag: ${{ steps.tag_version.outputs.new_tag }}
+          name: Release ${{ steps.tag_version.outputs.new_tag }}
+          body: |
+            App version: ${{ steps.app.outputs.version }}
+
+            ${{ steps.tag_version.outputs.changelog }}
