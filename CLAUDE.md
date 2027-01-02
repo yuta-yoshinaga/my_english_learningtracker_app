@@ -51,7 +51,8 @@ so say clearly what was tested with fakes.
 ## Shipping
 
 1. Work on a branch and open a pull request. `main` accepts nothing else.
-2. `Test` and `E2E` must pass. Merging deploys to production, then `verify-live` compares the live site.
+2. `Test` and `E2E` must pass. Merging deploys to production, then `verify-live` compares the live site. Then a
+   `vX.Y.Z` tag and a GitHub release are made from the commit types; never tag by hand. `APP_VERSION` stays separate.
 3. Do not deploy by hand while the pipeline works. To undo a release, revert the pull request, or run
    `bunx wrangler rollback` when it is urgent.
 
